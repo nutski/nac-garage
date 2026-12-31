@@ -241,7 +241,7 @@ These pictures are from versions 1.7 and 1.8; since then the battery's % at the 
 | ![Overview](pictures/overview.png) **Overview:** each value at the part it belongs to | ![Battery](pictures/battery.png) **Battery:** charge, range, drive mode, eSave |
 | ![12 V battery](pictures/12v-battery.png) **12 V battery:** with its lowest and highest value since the start | ![Sport](pictures/sport.png) **Sport:** 0–50, 0–100, 80–120, ¼ and ½ mile. The clock starts by itself. Only for closed roads |
 
-The two **Massage** tiles open the car's own massage page of that seat with one tap (cars with massage seats).
+The **Massage** tiles open the car's own massage page of that seat with one tap (cars with massage seats). If only one front seat has massage, only its tile is there: `.\garage.cmd 508 massage` or `coding` asks the car once which it is, and the next `install`, `try` or `settings` sends it. As long as that is not known, both are there. *Front seat massage* in the settings (`massage=`) still switches them on or off altogether.
 
 "≈" means calculated, "≥" means that the car's own scale ended there, and "--" means that the car doesn't send this value.
 
@@ -443,7 +443,7 @@ In the folder `garage`. `try`, `install`, `back` and `uninstall` say what they w
 | `.\garage.cmd 508 design` | the designs on this PC and on the NAC. `design add NAME` or `design remove NAME` changes them |
 | `.\garage.cmd 508 data` | copies your drives and papers to `508\garage-data` |
 | `.\garage.cmd 508 coding` | asks the NAC once how the car is coded: some 420 settings of the equipment, such as massage and a motor at the rear, and saves the list in `508\garage-data\coding`: a text to read, in groups such as climate, hybrid and parking as the firmware sorts them, and the same for programs. What Garage knows the meaning of it shows at once; the rest has Peugeot's own short names and bare numbers. The program for it can only read, runs in the NAC's memory and is taken away again. The VIN, serial numbers and keys are not asked for. Not yet tried in a car |
-| `.\garage.cmd 508 massage` | says which front seats have massage, by the car's coding. `massage driver` or `massage passenger` is a test while parked: it opens the car's own massage screen of that seat directly, so also in a car without i-Cockpit Amplify. It starts no massage and leaves nothing on the NAC. Not yet tried in a car |
+| `.\garage.cmd 508 massage` | says which front seats have massage, by the car's coding, and keeps it on this PC for the massage tiles. `massage driver` or `massage passenger` is a test while parked: it opens the car's own massage screen of that seat directly, so also in a car without i-Cockpit Amplify. It starts no massage and leaves nothing on the NAC. Not yet tried in a car |
 | `.\garage.cmd 508 snapshot` | asks the NAC once for everything the car has told it (565 signals; for firmware 44.07.33.32 and 44.06.44.22) and saves the list in `508\garage-data\snapshots`. Nothing is installed or set. The VIN is left out, the mileage is not. Not yet tried in a car |
 | `.\garage.cmd 508 data back` | puts those that are only on the PC on the NAC again |
 | `.\garage.cmd 508 back` | the version before this one again, with all drives |

@@ -6,7 +6,7 @@ garage.cmd auto         - asks the connected NAC which car it is coded for, and 
   data back         puts drives that are only on this PC on the NAC again; what is on the NAC stays
   snapshot          asks for everything that the car has told the NAC, once, and keeps the list on this PC      (changes nothing)
   coding            asks once how the car is coded (massage, motor at the rear, ...) and keeps the list on this PC     (changes nothing on the NAC)
-  massage           says which front seats have massage, by the coding             (changes nothing)
+  massage           says which front seats have massage, by the coding, for the massage tiles     (changes nothing on the NAC)
   massage driver | passenger     a test: opens the car's own massage screen of that seat, also without i-Cockpit Amplify. Only while parked; it starts no massage and keeps nothing
   try               tile and pages out of the NAC's memory: gone after a restart of the NAC
   try-end           ends that at once
@@ -260,7 +260,7 @@ def set_equipment(car, said):
         for name in which_car.EXTRA:
             if not said.get(name) and setting(car, name+'_coded') == 'off':
                 set_line(settings_file(car), name+'_coded', '')
-    set_seats(car, said.get('massage'))
+    set_seats(car, said.get('massage'), said.get('seats'))
     set_weight(car, said if numbers else {})                     # without the three numbers nobody knows the weight
     set_rear(car, said.get('rear'))
 
@@ -274,13 +274,17 @@ def set_rear(car, coded):
               f' Garage goes by it. Is that wrong? Then write rear={"off" if coded == "on" else "on"} in {WS/car/"garage.conf"}.'))
 
 
-def set_seats(car, coded):
-    """massage in the front seats"""
+def set_seats(car, coded, which=''):
+    """massage in the front seats, and in which of them: driver, passenger or both. Not said: what is there stays"""
     if coded and coded != setting(car, 'massage_coded'):
         set_line(settings_file(car), 'massage_coded', coded)
         own = setting(car, 'massage')
         print(f"\nMassage in the front seats: {'yes' if coded == 'on' else 'no'}, says the coding."+(f' Your own massage={own} counts.' if own in ('on', 'off') else
               f' The massage tiles go by it. Is that wrong? Then write massage={"off" if coded == "on" else "on"} in {WS/car/"garage.conf"}.'))
+
+    if coded == 'on' and which and which != setting(car, 'massage_seats'):
+        set_line(settings_file(car), 'massage_seats', which)
+        print(f"Which front seats: {'driver and passenger' if which == 'both' else 'only the '+which}, says the coding.")
 
 
 def set_weight(car, said):
@@ -772,6 +776,7 @@ def snapshot(car, *_):
 
 
 ON_OFF = {0: 'off', 1: 'on'}
+WHICH = {0: 'driver', 1: 'passenger', 2: 'both'}                  # which_car.SEATS_OF
 
 
 def kept_coding(car):
@@ -781,7 +786,7 @@ def kept_coding(car):
             by = {r['name']: r['value'] for r in json.loads(f.read_text(encoding='utf-8'))['settings']}
         except (OSError, ValueError, KeyError, TypeError):
             return {}
-        return {k: ON_OFF[by[key]] for k, key in which_car.EXTRA.items() if by.get(key) in (0, 1)}
+        return {**{k: ON_OFF[by[key]] for k, key in which_car.EXTRA.items() if by.get(key) in (0, 1)}, 'seats': WHICH.get(by.get(which_car.SEATS_OF), '')}
     return {}
 
 
@@ -809,6 +814,15 @@ def once_there(car, name, words):
         stop('The little program could not be written into the memory of the NAC. Nothing was changed.')
     told(car, code, b'')
     return code, out
+
+
+def equipment(car):
+    return [setting(car, k) for k in (*(x+'_coded' for x in which_car.EXTRA), 'massage_seats')]
+
+
+def sends_it(car, before):
+    if before != equipment(car):
+        print(f'If Garage is on the car already: .\\garage.cmd {car} settings sends it.')
 
 
 def coding(car, *_):
@@ -850,11 +864,10 @@ def coding(car, *_):
         found = which_car.car_of(values)
         print(f"  The car: {found['brand']} {found['model']}, {found['kind']}" if found['model'] else '  Garage does not know the car with these three numbers.')
     print(f"\n{len(rows)} settings asked for, {sum('said' not in r or r['said'] not in ('nothing stored', 'refused', 'too long') for r in rows)} have a value.\nTo read: {whole_list}\nFor programs: {f}\nThe VIN, serial numbers and keys are not asked for.")
-    before = [setting(car, k+'_coded') for k in which_car.EXTRA]
-    set_seats(car, ON_OFF.get(values['massage']))
+    before = equipment(car)
+    set_seats(car, ON_OFF.get(values['massage']), WHICH.get(by.get(which_car.SEATS_OF, {}).get('value')))
     set_rear(car, ON_OFF.get(values['rear']))
-    if before != [setting(car, k+'_coded') for k in which_car.EXTRA]:
-        print(f'If Garage is on the car already: .\\garage.cmd {car} settings sends it.')
+    sends_it(car, before)
 
 
 SEATS = ('driver', 'passenger')
@@ -883,6 +896,10 @@ def massage(car, seat='', *_):
         ask(f"A test: this opens the car's own massage screen of the {seat}'s seat. Only while the car is parked, with the NAC on and somebody in front of its screen.\nIt starts no massage, and nothing of it stays on the NAC.")
     coded = seats_with_massage(car)
     print('Massage, by the coding: '+('the NAC does not say' if coded is None else f"{' and '.join(coded)}" if coded else 'none of the front seats')+'.')
+    if coded is not None:                                        # the tiles go by it, too
+        before = equipment(car)
+        set_seats(car, 'on' if coded else 'off', 'both' if len(coded) == 2 else ''.join(coded))
+        sends_it(car, before)
     if not seat:
         return
     if coded is not None and seat not in coded:

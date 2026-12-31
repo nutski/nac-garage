@@ -61,11 +61,15 @@ function of(conf) {
         reach: known && car.reach || 0,                // how far it goes on each kind of road
         mass: known && (kg(conf.mass_kg) || kg(conf.mass_coded) || car.mass) || 0,                  // what a climb costs
         massage: known && massage,
+        seats: known && massage ? seats(conf) : "",      // which front seats have it: driver, passenger or both
         rear: known && !!(car.rear || (!own && k === "hybrid" && conf.rear === "on")),
         carline: picked || known && (told || car.carline) || 0,  // 0: no pictures of its drive
         byNumber: !!picked || known && !!car.byNumber,   // a chosen one comes before what the car's list answers
         name: known && car.name || NAMES[k]
     }
+}
+function seats(conf) {                            // by the coding (massage_seats), also with the owner's massage=on. Not known, or the coding knows of no massage at all: both
+    return conf.massage_coded !== "off" && /^(driver|passenger)$/.test(conf.massage_seats || "") ? conf.massage_seats : "both"
 }
 function kg(text) { return /^[1-3][0-9]{3}$/.test(text || "") ? Number(text) : 0 }
 function title(name, k) {                         // "3008-diesel" -> "3008 Diesel", "e208" -> "e-208"

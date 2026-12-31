@@ -269,7 +269,7 @@ with tempfile.TemporaryDirectory() as folder:
         said, went = check(name, 'install', coding)
         env = {**os.environ, 'GARAGE_TEST_WS': str(chk)}
         pages = subprocess.run([sys.executable, '-X', 'utf8', '-c', f'import sys; sys.path.insert(0, {str(TOOL.parent)!r}); import garage; print(garage.seats({name!r}, garage.version_folder()[1])["massage"], garage.seats({name!r}, garage.version_folder("1.8")[1]))'], capture_output=True, env=env).stdout.decode().split()
-        return [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('massage')], 'Massage in the front seats' in said, pages
+        return [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith(('massage=', 'massage_coded='))], 'Massage in the front seats' in said, pages
     ok('a 508 without massage seats', seats('508', (0, 29, 4, 0)), (['massage=auto', 'massage_coded=off'], True, ['False', '{}']))
     ok('... said only once', seats('508', (0, 29, 4, 0))[1], False)
     ok('a coding that does not say it: what is known stays', seats('508', (0, 29, 4)), (['massage=auto', 'massage_coded=off'], False, ['False', '{}']))
@@ -286,7 +286,7 @@ with tempfile.TemporaryDirectory() as folder:
         text = f.read_text(encoding='utf-8')
         f.write_text(re.sub(r'(?m)^massage=.*$', 'massage='+word, re.sub(r'(?m)^massage_coded=.*\n', '', text)), encoding='utf-8')
         run(chk, name, 'settings')
-        ok(f'a settings file from before, {name} with massage={word}', [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('massage')], ['massage='+want, 'massage_coded='])
+        ok(f'a settings file from before, {name} with massage={word}', [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith(('massage=', 'massage_coded='))], ['massage='+want, 'massage_coded='])
     code, said, sent = auto({'a/cached.itz': settings(1, 18, 4), 'b/pps.itz': settings(None, None, None, 1)}, b'02:00:00:12:34:77\0')
     ok('auto: the seats out of a second file', (code, 'massage_coded=on' in (new/'c5-aircross-hybrid/garage.conf').read_text(encoding='utf-8').splitlines()), (0, True))
 

@@ -73,6 +73,11 @@ ok("massage in another car: only if it is said", ["on", "off", undefined].map(x 
 ok("massage seats: the owner's word, then the coding, then the list", [["508", "auto", "on"], ["508", "auto", "off"], ["508", "auto", ""], ["508", "off", "on"], ["508", "on", "off"], ["508", "off", undefined], ["e2008", "auto", "on"], ["e2008", "auto", ""], ["508-pse", "auto", "on"], ["508-pse", "auto", ""],
     ["3008", "auto", "on"], ["3008", "auto", "off"], ["3008", "auto", ""], ["3008", "off", "on"], ["3008", "on", "off"], ["3008", undefined, "on"]].map(x => { const c = {car: x[0], massage: x[1]}; if (x[0] === "3008") c.powertrain = "diesel"; if (x[2] !== undefined) c.massage_coded = x[2]; return Car.of(c).massage }),
     [true, false, true, false, true, true, true, false, true, false, true, false, false, false, true, true])
+ok("which massage tiles: by the coding; also with the owner's on; not known: both", [["auto", "on", "driver"], ["auto", "on", "passenger"], ["auto", "on", "both"], ["auto", "on", ""], ["auto", "on", undefined], ["auto", "on", "x"], ["on", "on", "driver"], ["on", "", ""], ["on", "off", "driver"], ["auto", "off", "driver"], ["off", "on", "driver"]].map(x => {
+    const c = {car: "508-pse", massage: x[0], massage_coded: x[1]}; if (x[2] !== undefined) c.massage_seats = x[2]; return Car.of(c).seats }), ["driver", "passenger", "both", "both", "both", "both", "driver", "both", "both", "", ""])
+const home = fs.readFileSync(path.join(qml, "Home.qml"), "utf8")
+ok("the massage tiles go by it", [["driver", "seat_left"], ["passenger", "seat_right"]].map(x => { const line = home.split("\n").find(l => l.indexOf('"' + x[1] + '"') > 0), when = /visible: ([^;]+);/.exec(line)[1]
+    return ["driver", "passenger", "both", ""].map(s => !!eval("(garage => " + when + ")")({has: {massage: s !== "", seats: s}})) }), [[true, false, true, false], [false, true, true, false]])
 ok("another hybrid: no massage, no pictures of this car", [has({powertrain: "hybrid"}), Car.of({powertrain: "hybrid"}).carline], ["known engine battery both", 0])
 // the 508 PSE: a car of its own, with a second motor at the back and nothing measured in it
 const pse = Car.of({car: "508-pse", powertrain: "hybrid", massage: "on"}), other = Car.of({car: "3008", powertrain: "hybrid", rear: "on"})

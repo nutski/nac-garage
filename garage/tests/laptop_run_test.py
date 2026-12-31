@@ -593,6 +593,7 @@ def part_massage(nac):
     coded = lambda has, which: (tools/'garage-coding').write_text(f'#!/bin/sh\nfor x; do case $x in ca81) echo "$x {has}" ;; ca90) echo "$x {which}" ;; esac; done; echo "end $#"\n', newline='\n')      # noqa: E731
     seat = lambda text: (tools/'garage-seat').write_text(f"#!/bin/sh\necho \"$*\" >>'{log.as_posix()}'\n{text}\n", newline='\n')      # noqa: E731
     seat('echo passed on')
+    tiles, line = [], lambda: [dict(x.split('=', 1) for x in (nac.ws/'508/garage.conf').read_text(encoding='utf-8').splitlines() if x[:1] != '#' and '=' in x)[k] for k in ('massage_coded', 'massage_seats')]      # noqa: E731
     coded('01', '02')
     code, said = nac.say('massage')
     ok('massage, a NAC without the tables', (code, 'the NAC does not say' in said, nac.left()), (0, True, []))
@@ -602,6 +603,8 @@ def part_massage(nac):
         coded(has, which)
         code, said = nac.say('massage')
         ok(f'massage, coded {has} {which}', (code, words in said, nac.text(log), nac.left()), (0, True, None, []))
+        tiles.append(line())
+    ok('massage: the tiles go by it; not said, what is there stays', tiles, [['on', 'both'], ['on', 'driver'], ['on', 'passenger'], ['off', 'passenger'], *[['off', 'passenger']]*3])
     coded('01', '00')
     code, said = nac.say('massage', 'passenger')
     ok('massage passenger, but only the driver has it: nothing is sent', (code, 'Nothing was sent' in said, nac.text(log)), (1, True, None))
@@ -614,6 +617,11 @@ def part_massage(nac):
         code, said = nac.say('massage', 'driver')
         ok(f'massage driver, {text}', (code, words in said, 'has passed it on' in said, nac.left()), (1, True, False, []))
     log.unlink()
+    kept = nac.ws/'508/garage-data/coding'                     # the same out of a whole list, when the NAC itself says nothing
+    kept.mkdir(parents=True)
+    (kept/'508-20270101-000000.json').write_text(json.dumps({'settings': [{'name': W.SEATS, 'value': 1}, {'name': W.SEATS_OF, 'value': 1}]}))
+    code, said = nac.say('try')
+    ok('... and out of the list that coding has kept', (line(), 'only the passenger' in said), (['on', 'passenger'], True))
     (nac.r/MARK).write_bytes(b'02:00:00:99:99:99\0')
     code, said = nac.say('massage', 'driver')
     ok('massage, another NAC', (code, 'THIS IS NOT THE NAC' in said, nac.text(log)), (1, True, None))
