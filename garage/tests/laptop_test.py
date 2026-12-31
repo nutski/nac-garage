@@ -24,12 +24,12 @@ import which_car as W                                            # noqa: E402
 checks = failed = 0
 
 
-def settings(brand, carline, energy, massage=None):
+def settings(brand, carline, energy, massage=None, rear=None):
     """a settings file as the NAC's libpers_common.so makes it"""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         c = sqlite3.connect(Path(folder)/'x')
         c.execute('CREATE TABLE IF NOT EXISTS LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
-        for key, value in {**{f'ERG_OTHER_{n}': n for n in range(200)}, W.KEYS['brand']: brand, W.KEYS['carline']: carline, W.KEYS['energy']: energy, W.SEATS: massage}.items():
+        for key, value in {**{f'ERG_OTHER_{n}': n for n in range(200)}, W.KEYS['brand']: brand, W.KEYS['carline']: carline, W.KEYS['energy']: energy, W.SEATS: massage, W.REAR: rear}.items():
             if value is not None:
                 c.execute('INSERT OR REPLACE INTO LocalDB (ResourceID, DataSize, Data) VALUES(?, 1, ?)', ('/node/'+key, bytes([value])))
         c.commit()
@@ -238,6 +238,33 @@ with tempfile.TemporaryDirectory() as folder:
         ok(f'a settings file from before, {name} with massage={word}', [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('massage')], ['massage='+want, 'massage_coded='])
     code, said, sent = auto({'a/cached.itz': settings(1, 18, 4), 'b/pps.itz': settings(None, None, None, 1)}, b'02:00:00:12:34:77\0')
     ok('auto: the seats out of a second file', (code, 'massage_coded=on' in (new/'c5-aircross-hybrid/garage.conf').read_text(encoding='utf-8').splitlines()), (0, True))
+
+    # ---- a motor at the back: the same way. The car gets on or off, never auto
+    def rear(name, coding, *owner):
+        f = chk/name/'garage.conf'
+        run(chk, name, 'settings')
+        for find, put in owner:
+            text = f.read_text(encoding='utf-8')
+            assert find in text, (name, find)
+            f.write_text(text.replace(find, put), encoding='utf-8')
+        said = check(name, 'install', coding)[0]
+        sent = run(chk, name, 'settings', GARAGE_TEST_SSH=str(ws/'fake.py'))[2]
+        return [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('rear')], 'Electric motor at the rear' in said, re.findall(r'(?m)^rear=.*$', sent)
+    ok('a hybrid with a motor at the back', rear('mine', (0, 32, 4, 0, 1)), (['rear=auto', 'rear_coded=on'], True, ['rear=on']))
+    ok('... said only once', rear('mine', (0, 32, 4, 0, 1))[1], False)
+    ok('the owner says no', rear('mine', (0, 32, 4, 0, 1), ('rear=auto', 'rear=off'))[2], ['rear=off'])
+    ok('... or that it is like the 508, in front only', rear('mine', (0, 32, 4, 0, 1), ('rear=off', 'rear=auto'), ('\nlike=\n', '\nlike=508\n'))[2], ['rear=off'])
+    ok('without one', rear('mine', (0, 32, 4, 0, 0), ('like=508', 'like=')), (['rear=auto', 'rear_coded=off'], True, ['rear=off']))
+    ok('... the owner says yes', rear('mine', (0, 32, 4, 0, 0), ('rear=auto', 'rear=on'))[2], ['rear=on'])
+    ok('not said: what is known stays', rear('mine', (0, 32, 4), ('rear=on', 'rear=auto'))[0], ['rear=auto', 'rear_coded=off'])
+    ok('a petrol car and the 508: it does not count there', [rear(n, c)[1:] for n, c in (('old', (0, 0, 0, 0, 1)), ('508', (0, 29, 4, 0, 1)))], [(False, ['rear=off'])]*2)
+    for word, want in (('off', 'auto'), ('on', 'on')):
+        f = chk/'mine/garage.conf'
+        f.write_text(re.sub(r'(?m)^rear=.*$', 'rear='+word, re.sub(r'(?m)^rear_coded=.*\n', '', f.read_text(encoding='utf-8'))), encoding='utf-8')
+        ok(f'a settings file from before, rear={word}', (rear('mine', None)[0], 'massage_coded=off' in f.read_text(encoding='utf-8').splitlines()), (['rear='+want, 'rear_coded='], True))
+    for value, hint in ((1, False), (0, True)):
+        code, said, sent = auto({'a/cached.itz': settings(0, 33, 4, 0, value)}, b'02:00:00:12:34:88\0')
+        ok(f'auto: rear {value}, the hint about like=', (code, 'write like=508' in said), (0, hint))
 
     # ---- the recovery
     for words, reached in ((('rescue',), ('rescue.sh acted; sh /opt/garage-rescue/rescue.sh status',)), (('rescue', 'watch'), ('rescue.sh mode watch',)), (('rescue', 'ON'), ('rescue.sh mode on',)),

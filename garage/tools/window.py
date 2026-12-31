@@ -47,7 +47,8 @@ CHOICES = [('units', 'Display units', [('metric', 'Metric'), ('uk', 'UK')], 'res
            ('turbo_hint', 'Turbo cool-down hint', [('on', 'on'), ('off', 'off')], 'restart', TANK),
            ('tile', 'The tile is in', [('vehicle', 'Vehicle Apps'), ('connectivity', 'Connectivity')], 'install', None),
            ('screen', 'Screen', [('10', '10 inch'), ('7', '7 inch')], 'install', None),
-           ('massage', 'Front seat massage', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'install', 'seats')]          # not offered if the car's coding says that it has none
+           ('massage', 'Front seat massage', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'install', 'massage'),
+           ('rear', 'Rear electric motor', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'restart', 'rear')]          # these two are not offered if the car's coding says that it has none
 WHEN = {'restart': 'after a restart', 'install': 'with Install'}
 
 
@@ -64,7 +65,8 @@ def offered(car):
     """the choices that fit this car"""
     kind = kind_of(car)
     now = values_of(car)
-    return [c for c in CHOICES if c[4] is None or (now['massage'] in ('on', 'off') or now['massage_coded'] != 'off' if c[4] == 'seats' else kind in c[4])]
+    has = lambda what: now[what] in ('on', 'off') or now[what+'_coded'] != 'off'
+    return [c for c in CHOICES if c[4] is None or (has('massage') if c[4] == 'massage' else has('rear') and kind == 'hybrid' and car not in G.DRIVE if c[4] == 'rear' else kind in c[4])]
 
 
 def conf_text(car):
@@ -686,7 +688,8 @@ class Window:
             self.form = (self.car, {k: tk.IntVar(value=v) for k, v in parts_of(self.car).items()}, more, now)
         _, parts, more, now = self.form
         self.title('Settings')
-        f = self.row(pady=(0, self.px(14)))
+        tight = self.side_of_settings == 'values'                # up to eight rows, and what was said below them
+        f = self.row(pady=(0, self.px(6 if tight else 14)))
         self.tab = tk.StringVar(value=self.side_of_settings)      # kept on the window: a variable that Python forgets leaves its buttons blank
         for value, words in (('pages', 'What Garage shows'), ('values', 'Values')):
             self.pick(f, words, self.tab, value, lambda v=value: self.settings_side(v), side='left', padx=(0, self.px(8)))
@@ -706,15 +709,15 @@ class Window:
                     tk.Entry(f, textvariable=more[name], font=self.font(16), fg=TEXT, bg=CARD, insertbackground=TEXT, relief='flat', width=6, justify='center').pack(side='left', ipady=self.px(3), padx=(0, self.px(12)))
             for value in ('\u20ac', 'lei', '£'):
                 self.pick(f, value, more['money'], value, size=15, side='left', padx=(0, self.px(4)))
-            self.text(self.body, 'Only until you set prices on the page Settings in the car. Empty: no costs are shown.', 13, DIM, pady=(0, self.px(10)))
+            self.text(self.body, 'Only until you set prices on the page Settings in the car. Empty: no costs are shown.', 13, DIM, pady=(0, self.px(4)))
             for name, words, choices, counts, _ in offered(self.car):
-                f = self.row(pady=(0, self.px(6)))
+                f = self.row(pady=(0, self.px(2)))
                 tk.Label(f, text=words, font=self.font(16), fg=TEXT, bg=BG, width=20, anchor='w').pack(side='left')
                 for value, said in choices:
-                    self.pick(f, said, more[name], value, size=15, side='left', padx=(0, self.px(5)))
+                    self.pick(f, said, more[name], value, size=15, side='left', padx=(0, self.px(5))).configure(pady=self.px(1))
                 tk.Label(f, text=WHEN[counts], font=self.font(13), fg=DIM, bg=BG).pack(side='left', padx=(self.px(8), 0))
         there = (self.state or {}).get('there')
-        self.button(self.body, 'Send to the car' if there and self.nac else 'Keep these settings', self.save_settings, pady=(self.px(14), 0))
+        self.button(self.body, 'Send to the car' if there and self.nac else 'Keep these settings', self.save_settings, pady=(self.px(6 if tight else 14), 0)).configure(pady=self.px(8 if tight else 12))
         if not there:
             self.text(self.body, 'They go to the car with Garage.', 15, DIM)
 

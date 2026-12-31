@@ -173,11 +173,11 @@ def ask(text):
 
 # ---- what is sent ----
 def newer(text, car):
-    """A garage.conf from before massage_coded: its massage=off was the template's word, not the owner's, and the 508 and the e-2008 did not go by that line at all -> auto"""
-    if re.search(r'(?m)^massage_coded=', text):
-        return text
-    text = re.sub(r'(?m)^massage=.*$' if car in OWN else r'(?m)^massage=off\s*$', 'massage=auto', text)
-    return text.rstrip('\n')+'\nmassage_coded=\n'
+    """A garage.conf from before massage_coded or rear_coded: its "off" was the template's word, not the owner's, and the 508 and the e-2008 did not go by the line massage= at all -> auto"""
+    for name in which_car.EXTRA:
+        if not re.search(rf'(?m)^{name}_coded=', text):
+            text = re.sub(rf'(?m)^{name}=.*$' if name == 'massage' and car in OWN else rf'(?m)^{name}=off\s*$', f'{name}=auto', text).rstrip('\n')+f'\n{name}_coded=\n'
+    return text
 
 
 def settings_file(car, kind=None):
@@ -236,8 +236,30 @@ def seats(car, make_pages):
     return {'massage': (said if said in ('on', 'off') else setting(car, 'massage_coded') or ('on' if car == '508' else 'off')) == 'on'}
 
 
+def may_rear(car):
+    """a hybrid whose name does not say it: only there rear= counts"""
+    return car not in DRIVE and setting(car, 'powertrain') == 'hybrid'
+
+
+def conf_to_send(car):
+    """The car's garage.conf as it goes to the NAC. The reader there only knows rear=on or off, so auto is answered here. like= is the owner's word for a motor in front only"""
+    rear = 'on' if may_rear(car) and not setting(car, 'like') and setting(car, 'rear_coded') == 'on' else 'off'
+    return re.sub(rb'(?m)^rear=auto$', b'rear='+rear.encode(), settings_file(car).read_bytes().replace(b'\r\n', b'\n'))
+
+
+def set_equipment(car, said):
+    """what the NAC's coding says about the seats and the rear motor -> the car's garage.conf. Not said: what is there stays"""
+    set_seats(car, said.get('massage'))
+    coded = said.get('rear')
+    if coded and coded != setting(car, 'rear_coded') and may_rear(car):
+        set_line(settings_file(car), 'rear_coded', coded)
+        own, like = setting(car, 'rear'), setting(car, 'like')
+        print(f"\nElectric motor at the rear: {'yes' if coded == 'on' else 'no'}, says the coding."+(f' Your own rear={own} counts.' if own in ('on', 'off') else f' Your own like={like} counts: with it the motor is in front only.' if like and coded == 'on' else
+              f' Garage goes by it. Is that wrong? Then write rear={"off" if coded == "on" else "on"} in {WS/car/"garage.conf"}.'))
+
+
 def set_seats(car, coded):
-    """what the NAC's coding says about the seats -> the car's garage.conf. Not said: what is there stays"""
+    """massage in the front seats"""
     if coded and coded != setting(car, 'massage_coded'):
         set_line(settings_file(car), 'massage_coded', coded)
         own = setting(car, 'massage')
@@ -319,7 +341,7 @@ def package(car, name=None):
     print(('The page: ' if len(pages) == 1 else 'The two pages: ')+'; '.join(said))
     files.update({f'pages/{n}': d for n, d in pages.items()})
     files['pages/pages.txt'] = listing.encode('ascii')
-    files['garage.conf'] = settings_file(car).read_bytes().replace(b'\r\n', b'\n')
+    files['garage.conf'] = conf_to_send(car)
     small = base/'car/icons-800x480' if setting(car, 'screen') == '7' else None                # the small screen (800 x 480) needs smaller ones
     if small and small.is_dir():
         files.update({f'icons/{f.name}': f.read_bytes() for f in Path(small).iterdir() if f'icons/{f.name}' in files})
@@ -387,19 +409,19 @@ INSTALL = 'sh /tmp/garage-new/installer.sh install /tmp/garage-new; c=$?; rm -rf
 
 
 def same_car(car):
-    """Before Garage goes to the NAC: is it the car that was chosen, and does it have massage seats?"""
-    set_seats(car, compare(car))
+    """Before Garage goes to the NAC: is it the car that was chosen, and what does it have?"""
+    set_equipment(car, compare(car))
 
 
 def compare(car):
-    """-> 'on', 'off' or '': the massage seats, as the coding says. Does its own coding say the same car? It asks if not. A coding that says nothing stops nobody: then the owner's word counts, as before."""
+    """-> what the coding says ({}: nothing). Does its own coding say the same car? It asks if not. A coding that says nothing stops nobody: then the owner's word counts, as before."""
     code, out = ssh(car, right_nac(car)+which_car.ASK)
     if code == 71:
         told(car, code, b'')
     numbers = which_car.coded(out)[0] if not code else None
     if numbers is None:
         print(f'\nThis NAC does not say clearly which car it is in. Your choice counts: {car}.')
-        return ''
+        return {}
     found, kind = which_car.car_of(numbers), DRIVE.get(car) or setting(car, 'powertrain')
     coded = f"{found['brand']} {found['model'] or 'with carline '+str(numbers['carline'])}, {found['kind'] or 'a drive that Garage does not know'}".strip()
     if found['kind'] != kind or car in DRIVE and (found['brand'] != 'Peugeot' or found['name'] not in ('', car)):       # a name of the owner's own says only what drives the car
@@ -407,15 +429,15 @@ def compare(car):
         if '--yes' in sys.argv:                                  # said before anybody could know of this
             stop(f'{words}\nNothing was done. If your choice is right, do it again without --yes and say so.')
         ask(f'{words} Go on with your choice?')
-        return numbers['massage']
+        return numbers
     if not found['name']:
         print(f'\nGarage does not know the car with this coding ({coded}). Your choice counts: {car}.')
-        return numbers['massage']
+        return numbers
     print(f'\nThe coding fits: {coded}.')
     if found['pictures'] and not setting(car, 'carline'):        # one that the owner has written stays
         set_line(settings_file(car), 'carline', found['pictures'])
         print(f'Its own pictures are chosen in {WS/car/"garage.conf"} (carline={found["pictures"]}).')
-    return numbers['massage']
+    return numbers
 
 
 # ---- the commands ----
@@ -568,7 +590,7 @@ def undo(car):
 
 def settings(car):
     f = settings_file(car)
-    text = f.read_bytes().replace(b'\r\n', b'\n')
+    text = conf_to_send(car)
     code = told(car, *ssh(car, right_nac(car)+one_at_a_time('settings')+'[ -d /opt/garage/data ] || { echo "Garage is not on this NAC"; exit 1; }; C=/opt/garage/garage.conf; '
                           f'cat >$C.new; if [ "$(md5sum <$C.new | cut -c1-32)" = {hashlib.md5(text).hexdigest()} ] && sync && mv -f $C.new $C; then sync; echo "settings are there"; '
                           'else rm -f $C.new; echo "The settings did not arrive complete. The old ones stay."; exit 1; fi', text))
@@ -807,9 +829,9 @@ def auto():
              f'Two of the same car need two folders of Garage on this PC, one for each.')
     f = settings_file(name, None if name in DRIVE else kind)
     set_line(f, 'carline', found['pictures'] or '')
-    set_seats(name, numbers['massage'])
+    set_equipment(name, numbers)
     print(f"This is a {found['brand']} {found['model']}, {kind}.\nIts name here: {name}\nIts settings: {f}")
-    if name not in DRIVE and kind in SISTER and not setting(name, 'like'):
+    if name not in DRIVE and kind in SISTER and not setting(name, 'like') and not (may_rear(name) and setting(name, 'rear') != 'off' and 'on' in (setting(name, 'rear'), setting(name, 'rear_coded'))):
         like, words = SISTER[kind]
         print(f'The coding does not say which battery and motor it has. If they are those of the {like} ({words}), write like={like} there.')
     print('Is that not your car? Then use the name of yours in the commands instead. '+('Next:' if backups(name) else f'Next comes the backup: {PROBE} {name} backup\nThen:')+f' .\\garage.cmd {name} try')

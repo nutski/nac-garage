@@ -308,7 +308,7 @@ def part3(nac):
     ok('settings, cut off on the way', (code, nac.text(nac.g/'garage.conf') == before, (nac.g/'garage.conf.new').exists(), nac.left()), (1, True, False, []))
     has('settings, cut off on the way: said', said, 'The settings did not arrive complete. The old ones stay.', 'were not sent')
     code, said = nac.say('settings')
-    ok('settings', (code, nac.text(nac.g/'garage.conf') == conf.read_text(encoding='utf-8').strip(), 'sport=on' in nac.text(nac.g/'garage.conf')), (0, True, True))
+    ok('settings', (code, nac.text(nac.g/'garage.conf') == conf.read_text(encoding='utf-8').replace('\nrear=auto\n', '\nrear=off\n').strip(), 'sport=on' in nac.text(nac.g/'garage.conf')), (0, True, True))
     # ---- the recovery
     for words, mode in ((('rescue', 'on'), 'on'), (('rescue', 'off'), 'off'), (('rescue', 'watch'), 'watch')):
         code, said = nac.say(*words)
