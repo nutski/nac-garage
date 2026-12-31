@@ -172,6 +172,14 @@ def ask(text):
 
 
 # ---- what is sent ----
+def newer(text, car):
+    """A garage.conf from before massage_coded: its massage=off was the template's word, not the owner's, and the 508 and the e-2008 did not go by that line at all -> auto"""
+    if re.search(r'(?m)^massage_coded=', text):
+        return text
+    text = re.sub(r'(?m)^massage=.*$' if car in OWN else r'(?m)^massage=off\s*$', 'massage=auto', text)
+    return text.rstrip('\n')+'\nmassage_coded=\n'
+
+
 def settings_file(car, kind=None):
     """CAR/garage.conf; made from the template the first time, and lines that a newer version needs are added. kind: what drives a car that Garage does not know by its name"""
     kind = kind or {'508-pse': 'hybrid', '508-diesel': 'diesel'}.get(car)          # an older Garage does not know these names: it needs the drive said, too (the way back)
@@ -179,6 +187,8 @@ def settings_file(car, kind=None):
     if not f.exists():
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_bytes(template.encode())
+    if (now := newer(f.read_text(encoding='utf-8'), car)) != f.read_text(encoding='utf-8'):
+        f.write_bytes(now.encode())
     have, said, more = {x.split('=')[0] for x in f.read_text(encoding='utf-8').splitlines() if x[:1] != '#'}, [], []
     for x in template.splitlines():
         said = said+[x] if x[:1] == '#' else said
@@ -218,9 +228,21 @@ def version_folder(name=None):
     return base, module
 
 
-def seats(car):
-    """Another car with massage in its front seats (massage=on) gets the second page too, as the 508 does."""
-    return {'massage': True} if car not in OWN and setting(car, 'massage') == 'on' else {}
+def seats(car, make_pages):
+    """Massage in the front seats: then the second page goes there too. The same rule as in car/qml/Car.js. Versions before 2.3 do not ask: there it is the 508."""
+    if 'massage' not in make_pages.pages_of.__code__.co_varnames:
+        return {}
+    said = setting(car, 'massage')
+    return {'massage': (said if said in ('on', 'off') else setting(car, 'massage_coded') or ('on' if car == '508' else 'off')) == 'on'}
+
+
+def set_seats(car, coded):
+    """what the NAC's coding says about the seats -> the car's garage.conf. Not said: what is there stays"""
+    if coded and coded != setting(car, 'massage_coded'):
+        set_line(settings_file(car), 'massage_coded', coded)
+        own = setting(car, 'massage')
+        print(f"\nMassage in the front seats: {'yes' if coded == 'on' else 'no'}, says the coding."+(f' Your own massage={own} counts.' if own in ('on', 'off') else
+              f' The massage tiles go by it. Is that wrong? Then write massage={"off" if coded == "on" else "on"} in {WS/car/"garage.conf"}.'))
 
 
 ANCHOR_FIRMWARE = '44.06.44.22'                                 # opened on 30 December 2026 for a 508 PSE: its pages are found by their anchors, not by checksum
@@ -236,7 +258,7 @@ def firmware_of(car):
 def stock_pages(car, make_pages):
     """The NAC's own two pages: from this PC if they were fetched before, else from the NAC. Returns ({file name: bytes}, by_anchor)."""
     kept, need, old, anchor = WS/car/'stock-pages', [], {}, False
-    for md5, place, *_ in make_pages.pages_of(car, **seats(car)):
+    for md5, place, *_ in make_pages.pages_of(car, **seats(car, make_pages)):
         f = kept/place.rsplit('/', 1)[1]
         g = kept/ANCHOR_FIRMWARE/f.name
         if f.exists() and hashlib.md5(f.read_bytes()).hexdigest() == md5:
@@ -293,7 +315,7 @@ def package(car, name=None):
             files[f'{folder}/{f.name}'] = data
     tile = {} if name == '1.0' else {'tile': setting(car, 'tile')}
     old, by_anchor = stock_pages(car, make_pages)
-    pages, listing, said = make_pages.make(old, car, int(os.environ.get('GARAGE_TEST_MARK', 10000)), **tile, **seats(car), **({'by_anchor': True} if by_anchor else {}))
+    pages, listing, said = make_pages.make(old, car, int(os.environ.get('GARAGE_TEST_MARK', 10000)), **tile, **seats(car, make_pages), **({'by_anchor': True} if by_anchor else {}))
     print(('The page: ' if len(pages) == 1 else 'The two pages: ')+'; '.join(said))
     files.update({f'pages/{n}': d for n, d in pages.items()})
     files['pages/pages.txt'] = listing.encode('ascii')
@@ -365,26 +387,35 @@ INSTALL = 'sh /tmp/garage-new/installer.sh install /tmp/garage-new; c=$?; rm -rf
 
 
 def same_car(car):
-    """Before Garage goes to the NAC: does its own coding say the same car? It asks if not. A coding that says nothing stops nobody: then the owner's word counts, as before."""
+    """Before Garage goes to the NAC: is it the car that was chosen, and does it have massage seats?"""
+    set_seats(car, compare(car))
+
+
+def compare(car):
+    """-> 'on', 'off' or '': the massage seats, as the coding says. Does its own coding say the same car? It asks if not. A coding that says nothing stops nobody: then the owner's word counts, as before."""
     code, out = ssh(car, right_nac(car)+which_car.ASK)
     if code == 71:
         told(car, code, b'')
     numbers = which_car.coded(out)[0] if not code else None
     if numbers is None:
-        return print(f'\nThis NAC does not say clearly which car it is in. Your choice counts: {car}.')
+        print(f'\nThis NAC does not say clearly which car it is in. Your choice counts: {car}.')
+        return ''
     found, kind = which_car.car_of(numbers), DRIVE.get(car) or setting(car, 'powertrain')
     coded = f"{found['brand']} {found['model'] or 'with carline '+str(numbers['carline'])}, {found['kind'] or 'a drive that Garage does not know'}".strip()
     if found['kind'] != kind or car in DRIVE and (found['brand'] != 'Peugeot' or found['name'] not in ('', car)):       # a name of the owner's own says only what drives the car
         words = f'THE CODING DOES NOT FIT. This NAC is coded as: {coded}. You have chosen: {NAMES.get(car, car)}, {kind}.\nWith the wrong car Garage may show wrong numbers.'
         if '--yes' in sys.argv:                                  # said before anybody could know of this
             stop(f'{words}\nNothing was done. If your choice is right, do it again without --yes and say so.')
-        return ask(f'{words} Go on with your choice?')
+        ask(f'{words} Go on with your choice?')
+        return numbers['massage']
     if not found['name']:
-        return print(f'\nGarage does not know the car with this coding ({coded}). Your choice counts: {car}.')
+        print(f'\nGarage does not know the car with this coding ({coded}). Your choice counts: {car}.')
+        return numbers['massage']
     print(f'\nThe coding fits: {coded}.')
     if found['pictures'] and not setting(car, 'carline'):        # one that the owner has written stays
         set_line(settings_file(car), 'carline', found['pictures'])
         print(f'Its own pictures are chosen in {WS/car/"garage.conf"} (carline={found["pictures"]}).')
+    return numbers['massage']
 
 
 # ---- the commands ----
@@ -544,7 +575,7 @@ def settings(car):
     if code:
         stop(f'The settings of {f} were not sent.')
     print('They count when Garage is opened the next time. Only after a restart of the NAC: car, power_plus, stand_minutes. Only with the next\n'
-          'install or try: tile.')
+          'install or try: tile, massage.')
 
 
 def design(car, what='list', name=''):
@@ -776,6 +807,7 @@ def auto():
              f'Two of the same car need two folders of Garage on this PC, one for each.')
     f = settings_file(name, None if name in DRIVE else kind)
     set_line(f, 'carline', found['pictures'] or '')
+    set_seats(name, numbers['massage'])
     print(f"This is a {found['brand']} {found['model']}, {kind}.\nIts name here: {name}\nIts settings: {f}")
     if name not in DRIVE and kind in SISTER and not setting(name, 'like'):
         like, words = SISTER[kind]

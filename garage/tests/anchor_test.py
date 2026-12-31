@@ -19,12 +19,13 @@ AMP = 'head\n    context: "MULTIDRIVE_0017"\nend\n'
 old = {'INTERNET_0006SkinLogic.qml': APP.encode(), 'MULTIDRIVE_0017SkinLogic.qml': AMP.encode()}
 
 def stops(**kw):
-    try: MP.make(old if 'o' not in kw else kw.pop('o'), '508', 10000, 'vehicle', False, **kw)
+    try: MP.make(old if 'o' not in kw else kw.pop('o'), '508', 10000, 'vehicle', None, **kw)
     except SystemExit as e: return str(e)
     return ''
 ok('another firmware without the anchor way: refused', 'not the file of firmware 44.07.33.32' in stops(), True)
-made, listing, said = MP.make(old, '508', 10000, 'vehicle', False, by_anchor=True)
+made, listing, said = MP.make(old, '508', 10000, 'vehicle', None, by_anchor=True)
 ok('by anchor: both pages made', sorted(made), sorted(old))
+ok('by anchor: a 508 without massage seats gets one page', sorted(MP.make(old, '508', 10000, 'vehicle', False, by_anchor=True)[0]), ['INTERNET_0006SkinLogic.qml'])
 ok('by anchor: only lines added', all('0 removed' in s for s in said), True)
 ok('by anchor: the Garage tile is in', b'GARAGE 1 of 2' in made['INTERNET_0006SkinLogic.qml'] and b'garageMassage' in made['MULTIDRIVE_0017SkinLogic.qml'], True)
 ok('by anchor: stock checksum in pages.txt is the real one', listing.split()[0], hashlib.md5(old['INTERNET_0006SkinLogic.qml']).hexdigest())

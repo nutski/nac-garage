@@ -5,8 +5,9 @@
 // garage.conf says it:  car=508 or car=e2008, written by the laptop tool, which first compares the NAC's own number with the backup of
 // that car. Any other car needs  powertrain=petrol, diesel, hybrid or electric  too.  Nothing said, a word nobody knows, or two that do not
 // fit together: "unknown". Then every page that depends on it stays away, and nothing is guessed. Drives are still kept, with all values.
-// like=508 or like=e2008: a sister model with the same battery and motor. What was measured in that one counts for it too; its pictures and seats do not. massage=on: it has
-// massage in its front seats. Both only for cars that are not in this list (the PSE, of which nothing was measured, takes massage=on too).
+// like=508 or like=e2008: a sister model with the same battery and motor. What was measured in that one counts for it too; its pictures and seats do not. It counts only for
+// cars that are not in this list. massage=on or off: with massage in its front seats or without, for every car. auto: as the NAC's own coding says (massage_coded, tools/which_car.py), and as in
+// this list as long as that is not known. Without a line massage_coded it is a garage.conf from before: then this list counts first, and massage= only for the others.
 // rear: a second electric motor at the back (4-wheel drive): the 508 PSE, or rear=on in garage.conf of another hybrid. Nothing was measured in a PSE: no scale, mass or percent.
 // map: how fast its battery can be charged at which % and temperature is known (Charge.js), and the recorder says about how warm it is (reader/cell.h).
 // reach: kWh in 1 % of the battery while driving at 1 degree; with it the range on each kind of road is worked out (Reach.js). Found on 29 December 2026: 11 % for 3.9 kWh, and the car's own
@@ -35,7 +36,8 @@ function of(conf) {
     var car = own ? own : twin && twin.kind === k ? {scale: twin.scale, percent: twin.percent, map: twin.map, reach: twin.reach, mass: twin.mass} : {}
     if (!own) car.name = /^[a-z0-9-]+$/.test(conf.car || "") ? title(conf.car, k) : ""
     var told = /^([1-9]|[12]\d|3[0-6])$/.test(conf.carline || "") ? +conf.carline : 0              // the NAC's own coding, read by the laptop tool (tools/which_car.py): the PSE SW is 36
-    var massage = own && own.massage !== undefined ? own.massage : conf.massage === "on"           // the car's own answer, else the owner's
+    var before = conf.massage_coded === undefined, listed = own && own.massage !== undefined
+    var massage = before ? (listed ? own.massage : conf.massage === "on") : conf.massage === "on" || conf.massage !== "off" && (conf.massage_coded ? conf.massage_coded === "on" : !!(listed && own.massage))
     return {
         kind: k,
         known: known,

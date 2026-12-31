@@ -7,7 +7,7 @@
 Only lines are added, nothing of Peugeot's is changed or removed. Any other stock file than the one of firmware 44.07.33.32 is (except with by_anchor, for 44.06.44.22)
 refused (checksum). The project itself holds no Peugeot file: the pages are made on the PC from the files of the same NAC.
 OUT-FOLDER also gets pages.txt, one line per page, for the start script:
-"<md5 stock> <md5 changed> <place> <file> <program> <unit>". Only the 508, or a car with massage=on, gets the Amplify page: the others have no massage seats.
+"<md5 stock> <md5 changed> <place> <file> <program> <unit>". Only a car with massage seats gets the Amplify page; if nothing is said (massage=None), that is the 508.
 """
 import difflib
 import hashlib
@@ -104,11 +104,11 @@ PAGES = (('0a06510926c00a3d4c36e57f58a03e47', 'Conn/Internet/qml/InternetHMILib/
           'PpsApplication', 'ovip-sys-veh-polysensorial-app'))
 
 
-def pages_of(car, massage=False):
-    return PAGES if car == '508' or massage else PAGES[:1]
+def pages_of(car, massage=None):
+    return PAGES if (car == '508' if massage is None else massage) else PAGES[:1]
 
 
-def make(old, car='508', valid=10000, tile='vehicle', massage=False, by_anchor=False):
+def make(old, car='508', valid=10000, tile='vehicle', massage=None, by_anchor=False):
     """old = {file name: bytes of the NAC's own page}. Returns ({file name: bytes}, text of pages.txt, [what was added]).
     by_anchor: for a firmware whose pages are not known by their checksum (44.06.44.22). Then the page is taken if it has none of Garage's
     lines yet and every place where a line goes is found exactly once (add() stops otherwise); lines are still only added, never removed."""

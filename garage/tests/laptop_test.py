@@ -24,12 +24,12 @@ import which_car as W                                            # noqa: E402
 checks = failed = 0
 
 
-def settings(brand, carline, energy):
+def settings(brand, carline, energy, massage=None):
     """a settings file as the NAC's libpers_common.so makes it"""
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         c = sqlite3.connect(Path(folder)/'x')
         c.execute('CREATE TABLE IF NOT EXISTS LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
-        for key, value in {**{f'ERG_OTHER_{n}': n for n in range(200)}, W.KEYS['brand']: brand, W.KEYS['carline']: carline, W.KEYS['energy']: energy}.items():
+        for key, value in {**{f'ERG_OTHER_{n}': n for n in range(200)}, W.KEYS['brand']: brand, W.KEYS['carline']: carline, W.KEYS['energy']: energy, W.SEATS: massage}.items():
             if value is not None:
                 c.execute('INSERT OR REPLACE INTO LocalDB (ResourceID, DataSize, Data) VALUES(?, 1, ?)', ('/node/'+key, bytes([value])))
         c.commit()
@@ -207,6 +207,38 @@ with tempfile.TemporaryDirectory() as folder:
     ok('the wrong NAC is still the wrong NAC', ('THIS IS NOT THE NAC' in check('508', 'install', (0, 29, 4), '71')[0], check('508', 'install', (0, 29, 4), '71')[1]), (True, 0))
     ok('an installed Garage by the owner\'s own name for a known car is found again', (auto({'a/cached.itz': settings(0, 34, 4)}, b'02:00:00:12:34:22\0')[1].count('Its name here: ours')), 1)
 
+    # ---- massage seats: the coding says it, the owner's own word comes first
+    def seats(name, coding, *owner):
+        run(chk, name, 'settings')
+        f = chk/name/'garage.conf'
+        for find, put in owner:
+            text = f.read_text(encoding='utf-8')
+            assert find in text, (name, find)
+            f.write_text(text.replace(find, put), encoding='utf-8')
+        said, went = check(name, 'install', coding)
+        env = {**os.environ, 'GARAGE_TEST_WS': str(chk)}
+        pages = subprocess.run([sys.executable, '-X', 'utf8', '-c', f'import sys; sys.path.insert(0, {str(TOOL.parent)!r}); import garage; print(garage.seats({name!r}, garage.version_folder()[1])["massage"], garage.seats({name!r}, garage.version_folder("1.8")[1]))'], capture_output=True, env=env).stdout.decode().split()
+        return [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('massage')], 'Massage in the front seats' in said, pages
+    ok('a 508 without massage seats', seats('508', (0, 29, 4, 0)), (['massage=auto', 'massage_coded=off'], True, ['False', '{}']))
+    ok('... said only once', seats('508', (0, 29, 4, 0))[1], False)
+    ok('a coding that does not say it: what is known stays', seats('508', (0, 29, 4)), (['massage=auto', 'massage_coded=off'], False, ['False', '{}']))
+    ok('no 0 and no 1: not known either', seats('508', (0, 29, 4, 32))[0][1], 'massage_coded=off')
+    ok('the owner says there are some', seats('508', (0, 29, 4, 0), ('massage=auto', 'massage=on')), (['massage=on', 'massage_coded=off'], False, ['True', '{}']))
+    ok('another car with massage seats', seats('mine', (0, 26, 4, 1)), (['massage=auto', 'massage_coded=on'], True, ['True', '{}']))
+    ok('the owner does not want them', seats('mine', (0, 26, 4, 1), ('massage=auto', 'massage=off'))[2], ['False', '{}'])
+    ok('nothing known: not in the PSE, not in another car', [seats(n, c)[2][0] for n, c in (('508-pse', (0, 35, 4)), ('old', None))], ['False', 'False'])
+    seats('508', None, ('massage=on', 'massage=auto'), ('massage_coded=off', 'massage_coded='))
+    ok('... and the 508 has them', seats('508', None)[2][0], 'True')
+    for name, word, want in (('508', 'off', 'auto'), ('e2008', 'on', 'auto'), ('mine', 'off', 'auto'), ('mine', 'on', 'on')):
+        run(chk, name, 'settings')
+        f = chk/name/'garage.conf'
+        text = f.read_text(encoding='utf-8')
+        f.write_text(re.sub(r'(?m)^massage=.*$', 'massage='+word, re.sub(r'(?m)^massage_coded=.*\n', '', text)), encoding='utf-8')
+        run(chk, name, 'settings')
+        ok(f'a settings file from before, {name} with massage={word}', [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('massage')], ['massage='+want, 'massage_coded='])
+    code, said, sent = auto({'a/cached.itz': settings(1, 18, 4), 'b/pps.itz': settings(None, None, None, 1)}, b'02:00:00:12:34:77\0')
+    ok('auto: the seats out of a second file', (code, 'massage_coded=on' in (new/'c5-aircross-hybrid/garage.conf').read_text(encoding='utf-8').splitlines()), (0, True))
+
     # ---- the recovery
     for words, reached in ((('rescue',), ('rescue.sh acted; sh /opt/garage-rescue/rescue.sh status',)), (('rescue', 'watch'), ('rescue.sh mode watch',)), (('rescue', 'ON'), ('rescue.sh mode on',)),
                            (('rescue', 'test', '3'), ('rescue.sh test 3',)), (('rescue', 'reset'), ('rescue.sh reset',))):
@@ -227,7 +259,7 @@ for f in sorted((HERE.parent/'versions').iterdir()):
     for car, how, count in (('508', {}, 2), ('e2008', {}, 1)) + ((('3008', {}, 1), ('3008', {'massage': True}, 2)) if f.name >= '2.3' else ()):
         ok(f'kept version {f.name}, pages of the {car} {how}', len(maker.pages_of(car, **how)), count if f.name != '1.0' else len(maker.pages_of(car)))
 now_ = garage.version_folder()[1]
-ok('pages of each car', [len(now_.pages_of(c, **h)) for c, h in (('508', {}), ('e2008', {}), ('3008', {}), ('3008', {'massage': True}))], [2, 1, 1, 2])
+ok('pages of each car', [len(now_.pages_of(c, **h)) for c, h in (('508', {}), ('e2008', {}), ('3008', {}), ('3008', {'massage': True}), ('508', {'massage': False}), ('e2008', {'massage': True}))], [2, 1, 1, 2, 1, 2])
 small, every = ({f.name for f in (HERE.parent/'car'/d).iterdir()} for d in ('icons-800x480', 'icons'))
 ok('a small picture for each picture that is drawn as it is', small, {n for n in every if not n.startswith('play_')})
 # the games draw in a room 720 points high, which is made smaller as a whole: a small picture would come out too small there

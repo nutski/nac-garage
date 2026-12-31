@@ -17,6 +17,7 @@ import tempfile
 from pathlib import Path
 
 KEYS = {'brand': 'ERG_OVIP_DME_BTEL_DAT_DG_BRAND_CFG_000', 'carline': 'ERG_OVIP_E3W_BTEL_DAT_DG_CARLINE_002', 'energy': 'ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000'}
+SEATS = 'ERG_OVIP_EBQ_BTEL_MASSAGING_SEAT_CFG_000'                 # massage in the front seats, 0 or 1 (zone 212D, byte 1, mask 20). Its name says so; which program reads it was not found
 BRANDS = ('Peugeot', 'Citro\u00ebn', 'DS', 'Toyota', 'Opel', 'Vauxhall', 'Holden', 'Fiat')
 KIND = {0: 'petrol', 1: 'petrol', 2: 'petrol', 3: 'diesel', 4: 'hybrid', 5: 'petrol', 7: 'electric'}       # 1 and 2 also burn gas, 5 alcohol. 6 (diesel hybrid) and 8 (hydrogen): Garage has no such drive
 ENGINE = ('petrol', 'diesel')
@@ -30,33 +31,34 @@ CARS = {('Peugeot', 6): ('3008', ENGINE), ('Peugeot', 7): ('5008', ENGINE), ('Pe
         ('Opel', 16): ('Grandland', (*ENGINE, 'hybrid')), ('Opel', 17): ('Grandland GSe', ('hybrid',))}
 OWN = {('508', 'hybrid'): '508', ('508 SW', 'hybrid'): '508', ('508 PSE', 'hybrid'): '508-pse', ('508 PSE SW', 'hybrid'): '508-pse', ('508', 'diesel'): '508-diesel', ('508 SW', 'diesel'): '508-diesel',
        ('e-2008', 'electric'): 'e2008', ('e-208', 'electric'): 'e-208', ('e-C4', 'electric'): 'e-c4'}        # the names that Garage has for them; any other car: model-kind
-# on the NAC: the address of its Wi-Fi (it tells one NAC from another), and only those settings files that name the carline. 78: there is none
-ASK = f'''cd /Data/mnt-wt/ || exit 78; f=$(find . -name '*.itz' | while read -r x; do ! grep -q {KEYS['carline']} "$x" 2>/dev/null || echo "$x"; done); [ -n "$f" ] || exit 78; [ ! -e wifi/node/mac.txt ] || f="wifi/node/mac.txt $f"; tar -cf - $f'''
+# on the NAC: the address of its Wi-Fi (it tells one NAC from another), and only those settings files that name the carline or the massage seats. 78: there is none
+ASK = f'''cd /Data/mnt-wt/ || exit 78; f=$(find . -name '*.itz' | while read -r x; do ! grep -q -e {KEYS['carline']} -e {SEATS} "$x" 2>/dev/null || echo "$x"; done); [ -n "$f" ] || exit 78; [ ! -e wifi/node/mac.txt ] || f="wifi/node/mac.txt $f"; tar -cf - $f'''
 
 
 def values_in(db):
     """{'brand': {numbers}, ...} of one settings file. Never raises: a file that cannot be read says nothing"""
-    found = {k: set() for k in KEYS}
+    found = {k: set() for k in (*KEYS, 'massage')}
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
         f = Path(folder)/'settings.db'
         f.write_bytes(db)
         try:
             c = sqlite3.connect(f)
             try:
-                for name, key in KEYS.items():
+                for name, key in (*KEYS.items(), ('massage', SEATS)):
                     for (value,) in c.execute('SELECT Data FROM LocalDB WHERE ResourceID IN (?, ?)', (f'/node/{key}', key)):
                         if isinstance(value, bytes) and len(value) == 1:
                             found[name].add(value[0])
             finally:
                 c.close()
         except sqlite3.Error:
-            return {k: set() for k in KEYS}
+            return {k: set() for k in found}
     return found
 
 
 def coded(tar):
-    """(the three numbers or None, the bytes of mac.txt or b'') out of what ASK has sent. None: one of them is missing, or two files do not say the same"""
-    said, mark = {k: set() for k in KEYS}, b''
+    """(the three numbers or None, the bytes of mac.txt or b'') out of what ASK has sent. None: one of them is missing, or two files do not say the same.
+    With them 'massage': 'on', 'off' or '' (not said clearly)"""
+    said, mark = {k: set() for k in (*KEYS, 'massage')}, b''
     try:
         with tarfile.open(fileobj=io.BytesIO(tar)) as t:
             for m in t:
@@ -69,7 +71,8 @@ def coded(tar):
                         said[k] |= v
     except (tarfile.TarError, OSError):
         return None, mark
-    return ({k: v.pop() for k, v in said.items()} if all(len(v) == 1 for v in said.values()) else None), mark
+    massage = {(0,): 'off', (1,): 'on'}.get(tuple(said.pop('massage')), '')
+    return ({**{k: v.pop() for k, v in said.items()}, 'massage': massage} if all(len(v) == 1 for v in said.values()) else None), mark
 
 
 def car_of(numbers):

@@ -47,7 +47,7 @@ CHOICES = [('units', 'Display units', [('metric', 'Metric'), ('uk', 'UK')], 'res
            ('turbo_hint', 'Turbo cool-down hint', [('on', 'on'), ('off', 'off')], 'restart', TANK),
            ('tile', 'The tile is in', [('vehicle', 'Vehicle Apps'), ('connectivity', 'Connectivity')], 'install', None),
            ('screen', 'Screen', [('10', '10 inch'), ('7', '7 inch')], 'install', None),
-           ('massage', 'Front seat massage', [('off', 'no'), ('on', 'yes')], 'install', 'other seats')]          # the 508 and the e-2008 are known
+           ('massage', 'Front seat massage', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'install', 'seats')]          # not offered if the car's coding says that it has none
 WHEN = {'restart': 'after a restart', 'install': 'with Install'}
 
 
@@ -63,12 +63,13 @@ def kind_of(car):
 def offered(car):
     """the choices that fit this car"""
     kind = kind_of(car)
-    return [c for c in CHOICES if c[4] is None or (car not in G.OWN if c[4] == 'other seats' else kind in c[4])]
+    now = values_of(car)
+    return [c for c in CHOICES if c[4] is None or (now['massage'] in ('on', 'off') or now['massage_coded'] != 'off' if c[4] == 'seats' else kind in c[4])]
 
 
 def conf_text(car):
     f = G.WS/car/'garage.conf'
-    return (f if f.exists() else G.APP/'car/garage.conf').read_text(encoding='utf-8')
+    return G.newer((f if f.exists() else G.APP/'car/garage.conf').read_text(encoding='utf-8'), car)
 
 
 def values_of(car):
@@ -155,7 +156,7 @@ def parts_of(car):
 def keep_parts(car, wanted, more=()):
     """writes them into the car's garage.conf, every other line stays"""
     f = G.WS/car/'garage.conf'
-    text = (f if f.exists() else G.APP/'car/garage.conf').read_text(encoding='utf-8')
+    text = conf_text(car)
     if not f.exists():
         text = text.replace('\ncar=508\n', f'\ncar={car}\n')
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -678,7 +679,7 @@ class Window:
         if not self.car:
             self.title('Settings', 'Choose your car first.')
             return self.button(self.body, 'Your car', lambda: self.go('car'))
-        if not self.form or self.form[0] != self.car:            # the values stay while you go from one side to the other
+        if not self.form or self.form[0] != self.car or any(c[0] not in self.form[2] for c in offered(self.car)):            # the values stay while you go from one side to the other
             now = values_of(self.car)
             more = {c[0]: tk.StringVar(value=now.get(c[0], '')) for c in offered(self.car)}
             more.update({k: tk.StringVar(value=now.get(k, '')) for k in ('price_kwh', 'price_litre')}, money=tk.StringVar(value=now.get('money') if now.get('money') in ('lei', '£') else '\u20ac'))

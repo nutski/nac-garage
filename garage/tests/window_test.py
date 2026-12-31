@@ -125,9 +125,9 @@ def main():
             shot('1-car'); ok('without an answer: which car?', where(), ('car', '1\u271334567')); has('the three that Garage knows', said(), 'Peugeot 508 Hybrid \u00b7 225 hp', 'Peugeot 508 PSE \u00b7 360 hp', 'Peugeot e-2008', 'Another car')
             # ---- the car's screen says which car it is: the same command, really run by a shell
             db = nac.r/'Data/mnt-wt/shared/public/cached.itz'; db.parent.mkdir(parents=True)
-            def coding(*numbers):
+            def coding(*numbers, massage=None):
                 db.unlink(missing_ok=True); c = sqlite3.connect(db); c.execute('CREATE TABLE LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
-                c.executemany('INSERT INTO LocalDB VALUES (?, 1, ?)', [('/node/'+W.G.which_car.KEYS[k], bytes([n])) for k, n in zip(('brand', 'carline', 'energy'), numbers)]); c.commit(); c.close()
+                c.executemany('INSERT INTO LocalDB VALUES (?, 1, ?)', [('/node/'+W.G.which_car.KEYS[k], bytes([n])) for k, n in zip(('brand', 'carline', 'energy'), numbers)]+([('/node/'+W.G.which_car.SEATS, bytes([massage]))] if massage is not None else [])); c.commit(); c.close()
             press('Find my car'); has('no coding there', said(), 'does not say clearly', 'Please choose it yourself'); ok('... still which car, nothing was made', (w.page, w.car, list(nac.ws.iterdir())), ('car', '', [])); shot('1-not-found')
             coding(0, 0, 0); press('Find my car'); has('a car it does not know', said(), 'Garage does not know the car', 'Please choose it yourself'); ok('... nothing was made', list(nac.ws.iterdir()), [])
             coding(0, 26, 4); press('Find my car'); has('another car', said(), 'This is a Peugeot 3008, hybrid.', '(like=)', 'Is that your car?'); shot('1-found-other'); press('No, I choose it'); ok('NO: nothing is chosen', (w.car, w.page), ('', 'car')); press('Find my car'); press('Yes, that is my car'); ok('yes: next is the backup', (w.car, w.page, bool(w.nac)), ('3008-hybrid', 'backup', True))
@@ -139,6 +139,10 @@ def main():
             words = ' | '.join(str(c.cget('text')) for c in widgets(v.root) if c.winfo_class() == 'Label'); has('opened without the car', words, 'Not connected to the car yet'); ok('... no warning, and the list is there', (v.good, v.car, v.page), (True, '', 'car')); v.root.destroy(); W.find_nac = real
             # ---- opened for a car that has its backup: straight to how it is
             shutil.copytree(nac.ws/'508-pse', nac.ws/'keep'); subprocess.run(['cmd', '/c', str(top/'probe.cmd'), '508-pse', 'backup'], capture_output=True); w.car = ''; w.go('car'); press('Find my car'); ok('a car with a backup is not asked about again', (w.car, w.page, bool(w.state)), ('508-pse', 'settings', True))
+            asked = lambda: 'Front seat massage' in [c[1] for c in W.offered('508-pse')]
+            ok('massage: offered as long as nothing is known', asked()); coding(0, 34, 4, massage=1); w.go('car'); press('Find my car'); w.form = None; w.side_of_settings = 'values'; w.go('settings'); has('with massage seats: offered', said(), 'Front seat massage', 'as the car says'); shot('1-massage')
+            coding(0, 34, 4, massage=0); w.go('car'); press('Find my car'); w.go('settings'); ok('NO MASSAGE SEATS: NOT OFFERED', ('Front seat massage' in said(), asked()), (False, False)); press('Keep these settings'); ok('... and kept so', W.values_of('508-pse')['massage_coded'], 'off')
+            W.keep_parts('508-pse', {}, [('massage', 'on')]); ok('the owner\'s own word: offered again', asked()); W.keep_parts('508-pse', {}, [('massage', 'auto')]); w.form = None; w.side_of_settings = 'pages'
             # ---- another car chosen than the coding says: asked before an install
             subprocess.run(['cmd', '/c', str(top/'probe.cmd'), 'e2008', 'backup'], capture_output=True); w.car = 'e2008'; w.state = w.form = None; w.go('install'); press('Install'); has('THE WRONG CAR IS NOTICED', said(), 'THE CODING DOES NOT FIT', 'Peugeot 508 PSE, hybrid', 'e-2008, electric', 'Go on with your choice?'); shot('1-other-car'); press('No'); ok('no: nothing was installed', (nac.g.exists(), nac.units(), w.page), (False, 0, 'install')); has('... and said', said(), 'Nothing was done.')
             press('Install'); press('Yes, go on'); has('yes: then the usual question', said(), 'This keeps Garage'); press('No'); ok('... and still nothing', nac.g.exists(), False)

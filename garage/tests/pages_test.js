@@ -70,6 +70,9 @@ ok("names of other cars", [["3008", "petrol"], ["208-diesel", "diesel"], ["e208"
 ok("a sister car takes over what was worked out, not the pictures and seats", [["e2008", "electric"], ["508", "hybrid"], ["508", "electric"], ["e2008", "petrol"]].map(x => { const c = Car.of({car: "other", powertrain: x[1], like: x[0]}); return [c.map, c.reach > 0, !!c.scale, c.percent, c.carline, c.massage] }),
     [[true, true, false, 0.45, 0, false], [false, false, true, 0.1, 0, false], [false, false, false, 0, 0, false], [false, false, false, 0, 0, false]])
 ok("massage in another car: only if it is said", ["on", "off", undefined].map(x => Car.of({car: "3008", powertrain: "diesel", massage: x}).massage), [true, false, false])
+ok("massage seats: the owner's word, then the coding, then the list", [["508", "auto", "on"], ["508", "auto", "off"], ["508", "auto", ""], ["508", "off", "on"], ["508", "on", "off"], ["508", "off", undefined], ["e2008", "auto", "on"], ["e2008", "auto", ""], ["508-pse", "auto", "on"], ["508-pse", "auto", ""],
+    ["3008", "auto", "on"], ["3008", "auto", "off"], ["3008", "auto", ""], ["3008", "off", "on"], ["3008", "on", "off"], ["3008", undefined, "on"]].map(x => { const c = {car: x[0], massage: x[1]}; if (x[0] === "3008") c.powertrain = "diesel"; if (x[2] !== undefined) c.massage_coded = x[2]; return Car.of(c).massage }),
+    [true, false, true, false, true, true, true, false, true, false, true, false, false, false, true, true])
 ok("another hybrid: no massage, no pictures of this car", [has({powertrain: "hybrid"}), Car.of({powertrain: "hybrid"}).carline], ["known engine battery both", 0])
 // the 508 PSE: a car of its own, with a second motor at the back and nothing measured in it
 const pse = Car.of({car: "508-pse", powertrain: "hybrid", massage: "on"}), other = Car.of({car: "3008", powertrain: "hybrid", rear: "on"})
