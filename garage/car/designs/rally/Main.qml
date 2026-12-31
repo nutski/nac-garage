@@ -52,7 +52,7 @@ Item {
         Text1 { x: 88; y: 310; size: 30; color: "#a6a9b2"; text: f.powerUnit ? f.powerUnit + (f.now.more && !f.cable ? " \u00b7 " + f.now.more : "") : "" }
         Rectangle { x: 88; y: 366; width: 344; height: 2; color: "#454854" }
         Text1 { x: 88; y: 382; size: 28; color: "#a6a9b2"; text: "To the finish" }
-        Text1 { x: 88; y: 414; size: 72; color: art.paper; text: f.range === undefined ? "--" : f.rangeText + " km" }
+        Text1 { x: 88; y: 414; size: 72; color: art.paper; text: f.range === undefined ? "--" : f.rangeText + " " + F.label("km") }
         Rectangle { x: 88; y: 520; width: 344; height: 42; radius: 6; color: "#15161a"; Rectangle { width: parent.width * f.part; height: parent.height; radius: 6; color: f.low ? art.red : f.charging ? art.green : art.blue } }
         Text1 { x: 100; y: 524; size: 30; color: "white"; text: f.socText + (f.socUnit ? " %" : "") }
 
@@ -89,7 +89,7 @@ Item {
                     Rectangle { x: 20; y: 214; width: 222; height: 3; color: art.ink }
                     readonly property var says: [["Distance", card.s.there ? F.unit(card.s.m / 1000, 1, "km") : "--"], ["Average", card.s.there && card.s.secs > 0 ? F.unit(card.s.m / card.s.secs * 3.6, 0, "km/h") : "--"],
                                 f.kw ? ["Used", F.unit(card.s.used, 1, "kWh")] : f.fuel ? [f.has.fuel, F.unit(card.s.used, 2, "l")] : ["Drive power", F.unit(card.s.up.length ? card.s.up.reduce(function(a, b) { return a + b }, 0) / card.s.up.length : undefined, 0, "%")],
-                                f.kw ? ["Won back", F.unit(card.s.back, 1, "kWh")] : f.fuel ? ["l/100 km", card.s.m > 300 ? F.fixed(100000 * card.s.used / card.s.m, 1) : "--"] : ["Petrol on", F.unit(card.s.engine.length ? 100 * card.s.engine.reduce(function(a, b) { return a + b }, 0) / card.s.engine.length : undefined, 0, "%")]]
+                                f.kw ? ["Won back", F.unit(card.s.back, 1, "kWh")] : f.fuel ? [F.label("l/100 km"), card.s.m > 300 ? F.fixed(F.economy(100000 * card.s.used / card.s.m, true), 1) : "--"] : ["Petrol on", F.unit(card.s.engine.length ? 100 * card.s.engine.reduce(function(a, b) { return a + b }, 0) / card.s.engine.length : undefined, 0, "%")]]
                     Repeater {
                         model: 4
                         Item {

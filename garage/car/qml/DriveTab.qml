@@ -58,8 +58,8 @@ Item {
                 Big {
                     anchors { right: parent.right; bottom: what.bottom; bottomMargin: -10 * u }
                     width: implicitWidth; size: 66 * u; small: 36 * u
-                    value: !tab.known ? F.NONE : !index ? F.fixed(tab.d.km > 1 ? 100 * tab.d.litres / tab.d.km : undefined, 1) : F.fixed(tab.live.l100 !== undefined ? tab.live.l100 : tab.live.lh, 1)
-                    unit: index && tab.live.l100 === undefined ? "l/h" : "l/100 km"
+                    value: !tab.known ? F.NONE : !index ? F.fixed(F.economy(tab.d.km > 1 ? 100 * tab.d.litres / tab.d.km : undefined, true), 1) : F.fixed(tab.live.l100 !== undefined ? F.economy(tab.live.l100, true) : tab.live.lh, 1)
+                    unit: index && tab.live.l100 === undefined ? "l/h" : F.label("l/100 km")
                 }
             }
         }
@@ -87,7 +87,7 @@ Item {
             anchors.top: part.bottom
             size: 32 * u
             // the car's own count of the range won, if it sends one; else worked out
-            text: !tab.known ? "" : tab.d.won !== undefined ? F.unit(tab.d.won, 1, "km") + " of range" + (tab.d.wonengine >= 0.05 ? " \u00b7 " + F.fixed(tab.d.wonengine, 1) + " km by the engine" : "") : (tab.kmBack >= 0.5 ? "about " + F.fixed(tab.kmBack) + " km" + (tab.byEngine ? " \u00b7 " : " won back") : "") +
+            text: !tab.known ? "" : tab.d.won !== undefined ? F.unit(tab.d.won, 1, "km") + " of range" + (tab.d.wonengine >= 0.05 ? " \u00b7 " + F.unit(tab.d.wonengine, 1, "km") + " by the engine" : "") : (tab.kmBack >= 0.5 ? "about " + F.unit(tab.kmBack, 0, "km") + (tab.byEngine ? " \u00b7 " : " won back") : "") +
                   (tab.byEngine ? "engine charged " + F.fixed(tab.d.byengine, 1) + " kWh" : "")
         }
         Text1 {
@@ -136,7 +136,7 @@ Item {
         readonly property var parts: [F.part(tab.shares, "motor"), F.part(tab.shares, "heat"), F.part(tab.shares, "other")]
         readonly property bool parted: tab.known && parts[0] !== undefined
         readonly property var colours: [Style.ambiance.color_power, Style.ambiance.color_orange, Style.ambiance.color_info]
-        Big { y: 12 * u; size: 118 * u; small: 34 * u; name: "Consumption"; mark: Style.ambiance.color_power; value: tab.consumption; unit: "kWh/100 km" }
+        Big { y: 12 * u; size: 118 * u; small: 34 * u; name: "Consumption"; mark: Style.ambiance.color_power; value: tab.consumption; unit: F.label("kWh/100 km") }
         Text1 { y: 180 * u; size: 27 * u; color: Style.ambiance.color_info; text: !tab.known ? tab.none : tab.waits ? "The car gives kWh every " + tab.every + " minutes" : tab.flat ? tab.flat : tab.d.avg !== undefined ? "the same as on the car\u2019s energy page" : "" }
         Rectangle { y: 222 * u; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_3 }
         Text1 { id: used; y: 242 * u; size: 38 * u; text: "Energy used" }
@@ -170,7 +170,7 @@ Item {
     Text1 {
         x: 40 * u; y: 503 * u; size: 23 * u; color: Style.ambiance.color_info
         visible: tab.byBars || (tab.hybrid && tab.known && tab.d.avg !== undefined)
-        text: !tab.byBars ? "kWh/100 km: " + (tab.flat ? tab.flat : "the same as on the car\u2019s energy page") : "kWh: the car\u2019s own count, for " + F.fixed(tab.d.barkm, 1) + " of " + F.unit(tab.d.km, 1, "km")
+        text: !tab.byBars ? "kWh/100 km: " + (tab.flat ? tab.flat : "the same as on the car\u2019s energy page") : "kWh: the car\u2019s own count, for " + F.fixed(F.distance(tab.d.barkm), 1) + " of " + F.unit(tab.d.km, 1, "km")
     }
     Rectangle { x: Math.round(parent.width / 2) - 10 * u; width: Math.max(1, ScreenInfo.dpiPx(1)); height: parent.height; color: Style.ambiance.color_3 }
     Rows {
@@ -180,7 +180,7 @@ Item {
         rows: !tab.known ? [] : (tab.hybrid ? [
             ["Drive", F.unit(tab.d.km, 1, "km") + " \u00b7 " + F.time(tab.d.secs)],
             ["Electric", F.unit(F.electric(tab.d), 0, "%") + " \u00b7 " + F.unit(tab.d.ekm, 1, "km")],
-            ["Petrol", (tab.litres === undefined ? F.NONE : tab.litre(tab.litres) + " l") + (tab.d.km > 1 && tab.litres !== undefined ? " \u00b7 " + F.fixed(100 * tab.litres / tab.d.km, 1) + " l/100 km" : "")],
+            ["Petrol", (tab.litres === undefined ? F.NONE : tab.litre(tab.litres) + " l") + (tab.d.km > 1 && tab.litres !== undefined ? " \u00b7 " + F.unit(100 * tab.litres / tab.d.km, 1, "l/100 km") : "")],
             ["Battery", F.fixed(tab.d.soc0) + " \u2192 " + F.unit(tab.d.soc1, 0, "%")],
             ["Engine", tab.d.starts ? tab.d.starts + (tab.d.starts === 1 ? " start" : " starts") + " \u00b7 " + (tab.d.cold || 0) + " cold" : tab.free && tab.free.days ? "off for " + T.freeText(tab.free) : "stayed off"]
         ] : tab.has.battery ? [

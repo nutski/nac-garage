@@ -2,7 +2,7 @@
 # helper.sh - does the few things a page of Garage may ask for. A page can start no program: it writes one line into
 # /tmp/garage/request, the guard (garage.sh) sees it within 2 s and starts this script beside itself, one at a time.
 #
-#   request "NUMBER WORDS end"     price KWH LITRE LOST eur|lei | record on|off | plug off|5..80 | best clear | design NAME|none | told      only Garage's own files
+#   request "NUMBER WORDS end"     price KWH LITRE LOST eur|lei|gbp | record on|off | plug off|5..80 | best clear | design NAME|none | told      only Garage's own files
 #                                  paper add KIND FIRST LAST KM0 KM1 NAME | paper set ID FIRST LAST KM0 KM1 NAME | paper del ID | paper seen ID STEP STEP
 #                                  mod NN on|off | adjust NN KEY=VALUE ... | before NN            the mods of nac_unchained
 #                                  keep | undo                                                    the question after the restart
@@ -60,7 +60,7 @@ price() {                                       # one line a day; drives before 
         [ "${x%%.*}" -le 99 ] || refuse "Not a price."
     done
     number "$3" 0 40 || refuse "Not a share."
-    case $4 in eur|lei) ;; *) refuse "Not a currency." ;; esac
+    case $4 in eur|lei|gbp) ;; *) refuse "Not a currency." ;; esac
     stands; [ $? != 1 ] || refuse "Only while the car stands."
     day=${GARAGE_TODAY:-$(date +%Y-%m-%d)}
     case $day in 202[5-9]-*|20[3-9]?-*) ;; *) refuse "The NAC does not know today's date yet." ;; esac

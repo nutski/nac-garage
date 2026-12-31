@@ -1,5 +1,6 @@
 // Claws: light at both sides, numbers in the middle. Left the power (green: it comes back), right the battery.
 import QtQuick 2.0
+import "../../qml/Format.js" as F
 import "../../qml"
 
 Item {
@@ -25,7 +26,7 @@ Item {
             Big { x: 0; y: 0; size: 124; small: 42; value: f.power; unit: f.powerUnit }
             Text1 { x: 0; y: 158; width: 330; elide: Text.ElideRight; size: 30; color: art.soft; text: f.doing }
             Big { anchors.right: parent.right; y: 0; width: implicitWidth; size: 124; small: 42; value: f.socText; unit: f.socUnit }
-            Text1 { anchors.right: parent.right; y: 158; size: 30; color: art.soft; text: f.range === undefined ? "" : f.rangeText + " km" }
+            Text1 { anchors.right: parent.right; y: 158; size: 30; color: art.soft; text: f.range === undefined ? "" : f.rangeText + " " + F.label("km") }
             Rectangle { y: 218; width: parent.width; height: 2; color: "#24384c" }
             Repeater {
                 model: Math.min(4, f.list.length)

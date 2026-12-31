@@ -15,12 +15,12 @@ Item {
     readonly property bool hybrid: !!owner && owner.has.both
     readonly property var last: past && past.charges.length ? past.charges[0] : null
 
-    Big { x: 40 * u; y: 12 * u; size: 124 * u; small: 34 * u; name: tab.hybrid ? "Electric range, as the car says it" : "Range, as the car says it"; value: tab.owner ? F.fixed(tab.owner.v(346)) : F.NONE; unit: "km" }
+    Big { x: 40 * u; y: 12 * u; size: 124 * u; small: 34 * u; name: tab.hybrid ? "Electric range, as the car says it" : "Range, as the car says it"; value: tab.owner ? F.fixed(F.distance(tab.owner.v(346))) : F.NONE; unit: F.label("km") }
     Text1 { x: 40 * u; y: 192 * u; size: 34 * u; color: Style.ambiance.color_info; text: "At your own pace" }
-    Text1 { x: 40 * u; y: 230 * u; size: 56 * u; text: tab.reach ? "\u2248 " + tab.reach[0] + " to " + tab.reach[1] + " km" : F.NONE }
+    Text1 { x: 40 * u; y: 230 * u; size: 56 * u; text: tab.reach ? "\u2248 " + F.fixed(F.distance(tab.reach[0])) + " to " + F.unit(tab.reach[1], 0, "km") : F.NONE }
     Text1 {
         x: 40 * u; y: 300 * u; size: 24 * u; color: Style.ambiance.color_info
-        text: !tab.past || !tab.past.ready ? "" : tab.past.pace ? "from your last " + F.unit(tab.past.pace.km, 0, "km") + (tab.hybrid ? " without the engine" : "") : "after 20 km" + (tab.hybrid ? " without the engine" : "")
+        text: !tab.past || !tab.past.ready ? "" : tab.past.pace ? "from your last " + F.unit(tab.past.pace.km, 0, "km") + (tab.hybrid ? " without the engine" : "") : "after " + F.unit(20, 0, "km") + (tab.hybrid ? " without the engine" : "")
     }
     Rectangle { x: 40 * u; y: 352 * u; width: parent.width / 2 - 90 * u; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_3 }
     Item {                                        // hybrid: the days without petrol. Electric: what came in since the last drive, or the last time at a cable
@@ -44,8 +44,8 @@ Item {
         x: parent.width * 0.5 + 20 * u; width: parent.width - x - 40 * u; height: parent.height
         readonly property real most: Math.max.apply(null, tab.seasons.map(function(s) { return s.km }).concat([1]))
         readonly property real ground: 400 * u
-        Text1 { y: 12 * u; size: 34 * u; color: Style.ambiance.color_info; text: "With a full battery, km" }
-        Text1 { anchors.centerIn: parent; visible: !tab.seasons.length && !!tab.past && tab.past.ready; size: 30 * u; color: Style.ambiance.color_info; text: "After 20 km" + (tab.hybrid ? " without the engine" : "") }
+        Text1 { y: 12 * u; size: 34 * u; color: Style.ambiance.color_info; text: "With a full battery, " + F.label("km") }
+        Text1 { anchors.centerIn: parent; visible: !tab.seasons.length && !!tab.past && tab.past.ready; size: 30 * u; color: Style.ambiance.color_info; text: "After " + F.unit(20, 0, "km") + (tab.hybrid ? " without the engine" : "") }
         Rectangle { visible: tab.seasons.length > 0; y: year.ground; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_4 }
         Repeater {
             model: tab.seasons.length
@@ -60,7 +60,7 @@ Item {
                     color: parent.s.own ? Style.ambiance.color_power : "transparent"
                     border { width: parent.s.own ? 0 : Math.max(1, 2 * u); color: Style.ambiance.color_power }
                 }
-                Text1 { anchors { horizontalCenter: parent.horizontalCenter; bottom: column.top; bottomMargin: 6 * u } size: 38 * u; text: "\u2248 " + parent.s.km }
+                Text1 { anchors { horizontalCenter: parent.horizontalCenter; bottom: column.top; bottomMargin: 6 * u } size: 38 * u; text: "\u2248 " + F.fixed(F.distance(parent.s.km)) }
                 Text1 { anchors { horizontalCenter: parent.horizontalCenter; top: parent.bottom; topMargin: 8 * u } size: 30 * u; color: Style.ambiance.color_info; text: F.unit(parent.s.temp, 0, "\u00b0C") }
             }
         }

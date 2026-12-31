@@ -164,7 +164,7 @@ function reviewRows(r, has, prices, both) {        // [name, this month, the one
     var f = function(name, get, digits, unit) { return [name].concat([r.one].concat(r.other ? [r.other] : []).map(function(m) { return F.unit(get(m), digits, unit).trim() })) }
     var rows = [f("Distance", function(m) { return m.km }, 0, "km")]
     if (has.both) rows.push(f("Electric", function(m) { return F.electric(m.sum) }, 0, "%")); else rows.push(f("Drives", function(m) { return m.drives }, 0, ""))
-    rows.push(has.fuelOnly ? f("l/100 km", function(m) { return F.litres100(m.sum) }, 1, "") : f("kWh/100 km", function(m) { return m.per }, 1, ""))
+    rows.push(has.fuelOnly ? f(F.label("l/100 km"), function(m) { return F.economy(F.litres100(m.sum), true) }, 1, "") : f(F.label("kWh/100 km"), function(m) { return F.economy(m.per, false) }, 1, ""))
     rows.push(has.engine ? f(has.fuel, function(m) { return m.sum.litres }, 1, "l") : ["Won back"].concat([r.one].concat(r.other ? [r.other] : []).map(function(m) { return F.least(m.sum, 1) + F.unit(m.sum.back, 0, "kWh") })))
     rows.push(f("Outside", function(m) { return m.temp }, 0, "\u00b0C"))
     if (both[0]) rows.push(["Cost, about"].concat(r.other ? both : both.slice(0, 1)))

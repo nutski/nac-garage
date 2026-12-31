@@ -1,5 +1,6 @@
 // Paper: a poster of this drive. Each ray of the sun is a minute, outwards what was used, inwards what was won back. By day dark blue on cream, at night cream on dark blue.
 import QtQuick 2.0
+import "../../qml/Format.js" as F
 import "../../qml"
 
 Item {
@@ -38,7 +39,7 @@ Item {
             }
         }
         Text1 { x: 684; width: 600; horizontalAlignment: Text.AlignHCenter; y: 318; size: 50; color: art.ink; text: f.cable ? f.socText + " %" : f.km }
-        Text1 { x: 684; width: 600; horizontalAlignment: Text.AlignHCenter; y: 374; size: 24; color: art.pale; text: f.cable ? "in the battery" : f.km === "--" ? "" : "km" }
+        Text1 { x: 684; width: 600; horizontalAlignment: Text.AlignHCenter; y: 374; size: 24; color: art.pale; text: f.cable ? "in the battery" : f.km === "--" ? "" : F.label("km") }
 
         Text1 { x: 76; y: 66; size: 88; color: art.ink; text: art.days() }
         Text1 { x: 80; y: 172; width: 560; elide: Text.ElideRight; size: 34; color: art.pale; text: f.clock + (f.air ? "  \u00b7  " + f.air : "") + (f.mode ? "  \u00b7  " + f.mode : "") }
@@ -49,7 +50,7 @@ Item {
         Text1 { x: 80; y: 620; width: 560; elide: Text.ElideRight; size: 28; color: art.pale; text: f.song }
 
         Text1 { x: 1360; y: 66; size: 88; color: art.ink; text: f.socText + (f.socUnit ? " %" : "") }
-        Text1 { x: 1364; y: 172; size: 34; color: art.pale; text: f.range === undefined ? "" : f.rangeText + " km left" }
+        Text1 { x: 1364; y: 172; size: 34; color: art.pale; text: f.range === undefined ? "" : f.rangeText + " " + F.label("km") + " left" }
         Rectangle { x: 1364; y: 238; width: 480; height: 8; color: art.pale; opacity: 0.35 }
         Rectangle { x: 1364; y: 238; width: 480 * f.part; height: 8; color: f.low ? art.red : art.ink }
         Column {

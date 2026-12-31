@@ -45,6 +45,7 @@ Item {
                 var w = line.trim().split("=")
                 if (w.length === 2 && line[0] !== "#") c[w[0]] = w[1]
             })
+            F.configure(c)
             garage.conf = c
             garage.read = true
             readPrices()

@@ -49,7 +49,7 @@ function of(conf) {
         percent: known && car.percent || 0,            // kWh in 1 % of the battery, until the drives say it
         map: known && !!car.map,                       // what a fast charger can give: the map of the battery
         reach: known && car.reach || 0,                // how far it goes on each kind of road
-        mass: known && car.mass || 0,                  // what a climb costs
+        mass: known && conf.car === "508-pse" && /^[1-3][0-9]{3}$/.test(conf.mass_kg || "") ? Number(conf.mass_kg) : known && car.mass || 0,                  // what a climb costs
         massage: known && massage,
         rear: known && !!(car.rear || (!own && k === "hybrid" && conf.rear === "on")),
         carline: known && car.carline || 0,            // 0: no pictures of its drive

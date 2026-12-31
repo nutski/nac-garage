@@ -15,12 +15,12 @@ Item {
     property bool read: false
     property bool looked: false
     property var now: new Date()
-    readonly property var heads: !has.battery ? [["Drive", 0], ["km", 0.42], [has.fuel + ", l", 0.62], ["l/100 km", 0.8], ["km/h", 1]] :
-                                 has.both ? [["Drive", 0], ["km", 0.375], ["Won back, kWh", 0.585], ["Battery, kWh", 0.755], ["Petrol, l", 0.875], ["Electric", 1]] :
-                                          [["Drive", 0], ["km", 0.42], ["Won back, kWh", 0.64], ["Used, kWh", 0.83], ["Per 100 km", 1]]
+    readonly property var heads: !has.battery ? [["Drive", 0], [F.label("km"), 0.42], [has.fuel + ", l", 0.62], [F.label("l/100 km"), 0.8], [F.label("km/h"), 1]] :
+                                 has.both ? [["Drive", 0], [F.label("km"), 0.375], ["Won back, kWh", 0.585], ["Battery, kWh", 0.755], ["Petrol, l", 0.875], ["Electric", 1]] :
+                                          [["Drive", 0], [F.label("km"), 0.42], ["Won back, kWh", 0.64], ["Used, kWh", 0.83], [(F.uk ? "mi/kWh" : "Per 100 km"), 1]]
     function cells(d) {
-        var first = [F.when(d, now), F.fixed(d.km, 1), F.least(d, 1) + F.fixed(d.back, 1)], net = F.least(d, 0) + F.fixed(F.net(d), 1)
-        if (!has.battery) return first.slice(0, 2).concat([F.fixed(d.litres, 1), d.km > 1 ? F.fixed(100 * d.litres / d.km, 1) : F.NONE, d.moving > 60 ? F.fixed(d.km * 3600 / d.moving, 0) : F.NONE])
+        var first = [F.when(d, now), F.fixed(F.distance(d.km), 1), F.least(d, 1) + F.fixed(d.back, 1)], net = F.least(d, 0) + F.fixed(F.net(d), 1)
+        if (!has.battery) return first.slice(0, 2).concat([F.fixed(d.litres, 1), d.km > 1 ? F.fixed(F.economy(100 * d.litres / d.km, true), 1) : F.NONE, d.moving > 60 ? F.fixed(F.distance(d.km * 3600 / d.moving), 0) : F.NONE])
         return first.concat(has.both ? [net, F.fixed(d.litres, 1), F.unit(F.electric(d), 0, "%")]
                                    : [net, F.perText(d)])
     }

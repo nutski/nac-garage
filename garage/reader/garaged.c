@@ -487,6 +487,9 @@ static void message(double t, int id, const unsigned char *data, int size) {
         int right = 8 * size - FIELD[f].start - FIELD[f].bits;
         if (right < 0) continue;                                 /* this message is too short for it */
         unsigned long long x = whole >> right & ((1ULL << FIELD[f].bits) - 1);
+        /* PSE range units are 2 km. Allow headroom over 26 mi (42 km).
+         * Publish unavailable on invalid input, clearing any stale value. */
+        if (pse_live_only(f) && x > (f == F_SOC ? 100U : 30U)) x = FIELD[f].none2;
         if ((seen[f] && x == val[f]) || (fuel_only() && of_battery(f))) continue;
         val[f] = x; seen[f] = 1; fresh = 1;
         if (f == F_SPEED && (acc_t < 0 || t - acc_t >= 0.5)) {   /* sent only when it changes: the time between is known */

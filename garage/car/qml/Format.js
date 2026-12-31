@@ -11,7 +11,31 @@ function fixed(x, digits) {                       // 1286, 12 860 or -18, with a
     if (s[0].length > 4) s[0] = s[0].replace(/\B(?=(\d{3})+$)/g, " ")
     return (minus ? "\u2212" : "") + s.join(".")
 }
-function unit(x, digits, name) { var s = fixed(x, digits); return s === NONE ? s : s + " " + name }
+// All reader, trip and history quantities remain metric.
+var packagedUK = false
+var uk = packagedUK
+function configure(conf) { uk = packagedUK || conf.units === "uk" }
+function distance(x) { return uk && x != null ? x / 1.609344 : x }
+function economy(x, fuel) {
+    if (!uk) return x
+    return x > 0 && isFinite(x) ? distance(100) * (fuel ? 4.54609 : 1) / x : undefined
+}
+function label(name) {
+    if (!uk) return name
+    if (name && name.indexOf("km ") === 0) return "mi" + name.slice(2)
+    if (name === "km") return "mi"
+    if (name === "km/h") return "mph"
+    if (name === "l/100 km") return "UK MPG"
+    if (name === "kWh/100 km" || name === "kWh per 100 km") return "mi/kWh"
+    return name
+}
+function inverse(name) { return uk && (name === "l/100 km" || name === "kWh/100 km") }
+function unit(x, digits, name) {
+    if (name === "km" || name === "km/h" || (name && name.indexOf("km ") === 0)) x = distance(x)
+    if (inverse(name)) { x = economy(x, name === "l/100 km"); digits = Math.max(1, digits || 0) }
+    var s = fixed(x, digits)
+    return s === NONE ? s : s + " " + label(name)
+}
 function time(secs) {
     if (secs === undefined || isNaN(secs)) return NONE
     var m = Math.round(secs / 60)
@@ -45,7 +69,7 @@ function full(bars) { return [0, 1].map(function(k) { return bars.filter(functio
 // for as many km as it vouches for ("sure")
 function least(d, k) { return !own(d) && d.full && d.full[k] ? "\u2265 " : d.from === "counter" && !(k === 0 && d.sure > 0.3 && d.sure >= 0.9 * d.km) || d.about > 0 ? "\u2248 " : "" }
 function own(d) { return d.from === "power" || d.from === "counter" }                                            // not from the car's bars
-function upTo(car, key, digits, name) { var x = value(car, key), s = unit(x, digits, name); return x >= ENDS[key] ? "\u2265 " + s : s }      // one value of the car
+function upTo(car, key, digits, name) { var x = value(car, key), s = unit(x, digits, name); return x >= ENDS[key] && s !== NONE ? (inverse(name) ? "\u2264 " : "\u2265 ") + s : s }      // one value of the car
 function every(bars) { return Math.min.apply(null, bars.map(function(b) { return b[4] || 5 }).concat(bars.length ? [] : [5])) }         // minutes of one (the shortest)
 function minutes(bars) { return bars.reduce(function(sum, b) { return sum + (b[4] || 5) }, 0) }
 function fives(bars, n) {                         // for a chart, n of them put together by the way driven: {up, down, low, over, overDown: one was at its top}
@@ -104,7 +128,7 @@ function fuelOnly(live) { return live.powertrain === "petrol" || live.powertrain
 function fuelNow(live) {
     var lh = live.lh, moves = live.speed > 5, runs = live.engine === 1, per = moves && live.l100 !== undefined
     return {
-        value: lh || 0, about: undefined, unit: lh === undefined ? "" : per ? "l/100 km" : "l/h", text: lh === undefined ? NONE : fixed(per ? live.l100 : lh, per && live.l100 >= 99.95 ? 0 : 1),
+        value: lh || 0, about: undefined, unit: lh === undefined ? "" : per ? label("l/100 km") : "l/h", text: lh === undefined ? NONE : fixed(per ? economy(live.l100, true) : lh, !uk && per && live.l100 >= 99.95 ? 0 : 1),
         doing: !runs ? (live.speed > 0 ? "Rolling, engine off" : "Engine off") : moves ? (lh < 0.15 ? "Rolling without fuel" : "Driving") : live.speed > 0 ? "Driving slowly" : "Idling",
         more: per && lh > 0 ? fixed(lh, 1) + " l/h" : ""
     }
@@ -138,8 +162,10 @@ function covered(d) { return d.covered !== undefined ? d.covered : d.used === un
 function per100(d) { return d.avg !== undefined ? d.avg : covered(d) > 1 && d.used !== undefined ? 100 * net(d) / covered(d) : undefined }
 function allElectric(d) { return per100(d) > 0 && !d.starts && !(d.enginesecs > 0) }                         // of a hybrid: a consumption that means something
 function perText(d, name) {                       // "15.8", with a name "15.8 kWh/100 km"
-    var x = per100(d)
-    return x === undefined ? NONE : (d.avg === undefined ? least(d, 0) : x >= 50 ? "\u2265 " : "") + unit(x, 1, name || "").trim()
+    var x = per100(d), s = fixed(economy(x, false), 1)
+    if (s === NONE) return NONE
+    var prefix = d.avg === undefined ? least(d, 0) : x >= 50 ? "≥ " : ""
+    return (uk ? prefix.replace("≥", "≤") : prefix) + s + (name ? " " + label(name) : "")
 }
 // % of the way without the petrol engine. The car counts it too (d.share), but from a moment of its own, probably each start of the car; this one fits the
 // drive, and months can be added up.
@@ -290,7 +316,7 @@ function prices(text, conf) {
     ;(text || "").split("\n").forEach(function(line) {
         var w = line.trim().split(";")
         if (!/^\d{4}-\d\d-\d\d$/.test(w[0]) || w.length < 5) return
-        list.push({from: w[0], kwh: Number(w[1]) || 0, litre: Number(w[2]) || 0, lost: Number(w[3]) || 0, money: w[4] === "eur" ? "\u20ac" : w[4]})
+        list.push({from: w[0], kwh: Number(w[1]) || 0, litre: Number(w[2]) || 0, lost: Number(w[3]) || 0, money: w[4] === "gbp" ? "£" : w[4] === "eur" ? "\u20ac" : w[4]})
     })
     list.sort(function(a, b) { return a.from < b.from ? -1 : 1 })
     if (!list.length && conf && (Number(conf.price_kwh) || Number(conf.price_litre)))
@@ -321,4 +347,4 @@ function monthPrice(prices, key) {                // the price of a whole month,
 }
 function together2(a, b) { var s = {}; [a, b].forEach(function(x) { for (var k in x) s[k] = (s[k] || 0) + x[k] }); return s }
 function money(x) { return fixed(Math.max(0, x), x < 100 ? 2 : 0) }
-function costText(sums) { return Object.keys(sums).map(function(k) { return money(sums[k]) + " " + k }).join(" + ") }
+function costText(sums) { return Object.keys(sums).map(function(k) { return k === "£" ? k + money(sums[k]) : money(sums[k]) + " " + k }).join(" + ") }

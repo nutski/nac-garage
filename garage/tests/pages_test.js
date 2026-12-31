@@ -172,7 +172,7 @@ ok("worked out: every sum with it says so, and its bars at the top do not count"
 function half0() { return {km: 4, used: 1, back: 0.1, from: "power"} }
 ok("worked out: what the car's counter vouches for has no sign, and as long as it says nothing it is about", [F.least(w, 0), F.least({...w, km: 0.2, sure: 0.2}, 0), F.perText(w), F.perText({...w, sure: 0.5}, "kWh/100 km")], ["", "\u2248 ", "40.3", "\u2248 40.3 kWh/100 km"])
 ok("the car's own average counts, wherever a drive is shown", [F.perText({...w, avg: 40.4}), F.perText({...w, avg: 50}, "kWh/100 km"), F.per100({km: 0.5, used: 0.1, from: "counter", avg: 12.3}), F.perText({km: 0.2, used: 0.1, from: "counter"})], ["40.4", "\u2265 50.0 kWh/100 km", 12.3, "--"])
-ok("... and no page works it out by itself", fs.readdirSync(qml).filter(n => /\.qml$/.test(n) && /F\.per100\(|, 904, /.test(fs.readFileSync(path.join(qml, n), "utf8"))), ["HistoryTab.qml", "Home.qml"])
+ok("... and no page works it out by itself", fs.readdirSync(qml).filter(n => /\.qml$/.test(n) && /F\.per100\(|, 904, /.test(fs.readFileSync(path.join(qml, n), "utf8"))), ["Home.qml"])
 ok("worked out: \"at least\" says more than \"about\"", F.least(F.sum([w, {km: 3, barkm: 2, used: 1, from: "bars", full: [1, 0]}]), 0), "\u2265 ")
 const mix = F.months("2026-12;3;40;6;1;0;0;40;4000;31.5;0;0;12.50\n2026-11;3;40;6;1;0;0;40;4000;31.5;0;0\n")
 ok("worked out: a month from its file", [mix["2026-12"].about, F.least(mix["2026-12"], 0), F.least(mix["2026-11"], 0), F.sum([mix["2026-12"], mix["2026-11"]]).about], [12.5, "\u2248 ", "", 12.5])
@@ -619,6 +619,15 @@ ok("landscape: an older drive from its first to its last minute", Land.whole({co
 const own_ = /\bproperty\s+\w+\s+(top|bottom|left|right|baseline|horizontalCenter|verticalCenter|data|parent|children|resources|states|transitions|state|layer|smooth|clip|x|y|z|width|height|scale|rotation|opacity|visible|enabled|focus|activeFocus|antialiasing|transform|transformOrigin|childrenRect|implicitWidth|implicitHeight)\b/          // without "g": test() would go on from where the last file ended, and miss some
 const everyPage = fs.readdirSync(qml).map(f => path.join(qml, f)).concat(fs.readdirSync(path.join(qml, "../designs")).flatMap(d => fs.readdirSync(path.join(qml, "../designs", d)).map(f => path.join(qml, "../designs", d, f)))).filter(f => f.endsWith(".qml"))
 ok("no property with a name of Qt itself", everyPage.filter(f => own_.test(fs.readFileSync(f, "utf8"))).map(f => path.basename(f)), [])
+
+ok("optional PSE mass", ["", "2000", "-3"].map(mass_kg => Car.of({car:"508-pse", mass_kg}).mass), [0, 2000, 0])
+F.configure({units: "uk"})
+ok("UK distances", [F.unit(1.609344, 1, "km"), F.unit(96.56064, 0, "km/h")], ["1.0 mi", "60 mph"])
+ok("economy", [F.unit(5, 1, "l/100 km"), F.perText({avg:20}, "kWh/100 km")], ["56.5 UK MPG", "3.1 mi/kWh"])
+ok("inverse boundaries", [F.perText({avg:50}), F.perText({avg:0}), F.unit(undefined, 1, "km"), F.unit(-1, 1, "l/100 km")], ["≤ 1.2", "--", "--", "--"])
+ok("GBP", [F.prices("2026-01-01;0.25;1.4;10;gbp")[0].money,F.costText({"£":2,"€":1})], ["£","£2.00 + 1.00 €"])
+F.configure({})
+ok("metric again", F.unit(5, 1, "l/100 km"), "5.0 l/100 km")
 
 console.log(`${checks} checks, ${bad ? bad + " FAILED" : "ALL PASSED"}`)
 process.exit(bad ? 1 : 0)

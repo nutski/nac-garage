@@ -1,5 +1,6 @@
 // Orbit: the battery is a planet, as full of light as it is charged. Its rings are the ways it takes you: in town, on country roads and on the highway (e-2008), or your own pace and what the car says (508).
 import QtQuick 2.0
+import "../../qml/Format.js" as F
 import "../../qml"
 
 Item {
@@ -64,7 +65,7 @@ Item {
                 Rectangle { x: art.px + parent.a * 0.985 - 11; y: art.py - parent.a * 0.17 - 11; width: 22; height: 22; radius: 11; color: "#0a1220"; border { width: 6; color: parent.r[2] } }
                 Rectangle { x: 1440; y: parent.base - 22; width: 20; height: 20; radius: 10; color: parent.r[2] }
                 Value { x: 1476; base: parent.base; size: 29; color: art.soft; text: parent.r[0] }
-                Value { x: 1860 - width; base: parent.base; size: 42; text: (parent.r[0] === "The car says" ? "" : "\u2248 ") + parent.r[1] + " km" }
+                Value { x: 1860 - width; base: parent.base; size: 42; text: (parent.r[0] === "The car says" ? "" : "\u2248 ") + F.unit(parent.r[1], 0, "km") }
             }
         }
 

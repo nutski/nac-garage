@@ -99,5 +99,5 @@ function slower(seen, at) {                       // 10 km/h less: {at, to, more
     var more = Math.floor(steady(seen, at - 10)) - Math.floor(steady(seen, at))          // as the bars of speeds() say it
     return more >= 1 ? {at: at, to: at - 10, more: more, longer: Math.round(6000 / (at - 10) - 6000 / at)} : undefined
 }
-function slowerText(s) { return s ? s.to + " instead of " + s.at + " km/h: \u2248 " + s.more + " km more" : "" }
+function slowerText(s) { return s ? F.fixed(F.distance(s.to)) + " instead of " + F.unit(s.at, 0, "km/h") + ": \u2248 " + F.unit(s.more, 0, "km") + " more" : "" }
 function year(live, car, habit, temps) { return temps.map(function(t) { return {temp: t, km: look(live, car, habit, 100, t).own} }) }          // a full battery, from winter to summer

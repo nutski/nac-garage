@@ -40,7 +40,8 @@ PARTS = [('sport', 'Sport', 'sprint times, only while driving on your own'), ('s
 
 # the other things in garage.conf that the step Settings sets: (name, words, [(value, words)], counts after, only for these drives or cars)
 ENGINES, BATTERIES, FUELS = ('petrol', 'diesel', 'hybrid'), ('electric', 'hybrid'), ('petrol', 'diesel', 'hybrid')
-CHOICES = [('stand_minutes', 'A drive ends after', [('5', '5 min'), ('10', '10 min'), ('15', '15 min'), ('30', '30 min')], 'restart', None),
+CHOICES = [('units', 'Display units', [('metric', 'Metric'), ('uk', 'UK')], 'restart', None),
+           ('stand_minutes', 'A drive ends after', [('5', '5 min'), ('10', '10 min'), ('15', '15 min'), ('30', '30 min')], 'restart', None),
            ('data_cap_mb', 'Room for saved drives', [('5', '5 MB'), ('10', '10 MB'), ('20', '20 MB'), ('0', 'no limit')], 'restart', None),
            ('cold_oil', 'Engine "cold" below', [('50', '50 \u00b0C'), ('60', '60 \u00b0C'), ('70', '70 \u00b0C'), ('0', 'never')], 'restart', ENGINES),
            ('tile', 'The tile is in', [('vehicle', 'Vehicle Apps'), ('connectivity', 'Connectivity')], 'install', None),

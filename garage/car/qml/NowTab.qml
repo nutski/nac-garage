@@ -59,7 +59,7 @@ Item {
         size: 31 * u
         color: Style.ambiance.color_info
         text: tab.about !== undefined ? "needle " + F.fixed(tab.live.needle) + " % \u00b7 engine off" : tab.has.climate ? (tab.known && tab.drive.moved && tab.moment ? "now  " + tab.moment : "") :
-              !tab.known || !tab.has.both ? "" : !tab.live.engine ? "petrol engine off" : tab.live.l100 !== undefined ? "petrol " + F.fixed(tab.live.l100, 1) + " l/100 km" :
+              !tab.known || !tab.has.both ? "" : !tab.live.engine ? "petrol engine off" : tab.live.l100 !== undefined ? "petrol " + F.unit(tab.live.l100, 1, "l/100 km") :
               tab.live.lh !== undefined ? "petrol " + F.fixed(tab.live.lh, 1) + " l/h" : "petrol engine on"
     }
     LiveBar {

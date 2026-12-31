@@ -18,24 +18,31 @@ Page {
         property real kwh: 0                      // 0 = nobody set it yet
         property real litre: 0
         property real lost: 12
-        property string money: "lei"
+        property string money: F.uk ? "gbp" : "lei"
         property bool changed: false
         property string said
         property bool good: true
         property int limit: -1                    // %: below it the car asks for its cable when it is switched off. 0 = never, -1 = not read yet
         property bool moved: false                // that one was changed
         // what the sliders reach, and where they begin as long as no price is set
-        readonly property var scale_: money === "eur" ? ({kwh: [0.05, 1, 0.35], litre: [1, 2.5, 1.7]}) : ({kwh: [0.3, 4, 1.3], litre: [5, 12, 7.5]})
-        readonly property string sign: money === "eur" ? "\u20ac" : "lei"
+        readonly property var scale_: money !== "lei" ? ({kwh: [0.05, 1, 0.35], litre: [1, 2.5, 1.7]}) : ({kwh: [0.3, 4, 1.3], litre: [5, 12, 7.5]})
+        readonly property string sign: money === "gbp" ? "£" : money === "eur" ? "\u20ac" : "lei"
 
         function begin() {                        // what is saved; also after a refusal, so that no price stays here that does not count
             var p = page.garage && page.garage.prices.length ? page.garage.prices[page.garage.prices.length - 1] : null
             if (changed) return
             kwh = p ? p.kwh : 0; litre = p ? p.litre : 0; lost = p ? p.lost : 12
-            if (p) money = p.money === "\u20ac" ? "eur" : "lei"
+            if (p) money = p.money === "£" ? "gbp" : p.money === "\u20ac" ? "eur" : "lei"
         }
         function change(what, value) { tab[what] = value; changed = true; said = ""; wait.restart() }
         function currency(to) {
+            if (to === money) return
+            if (to === "gbp" || money === "gbp") {
+                kwh = litre = 0
+                change("money", to)
+                said = "Set your local prices."
+                return
+            }
             // The other currency: about five lei for one euro, so that the sliders are near the right place. The real price is the owner's to set.
             var k = to === "eur" ? 0.2 : 5
             var near = function(x, step) { return x ? Math.round(x * k / step) * step : 0 }
@@ -136,7 +143,7 @@ Page {
             SettingsLine {
                 visible: page.has.known
                 u: page.u; name: "Currency"
-                Choice { anchors { right: parent.right; verticalCenter: parent.verticalCenter } u: page.u; names: ["EUR", "LEI"]; chosen: tab.money === "eur" ? 0 : 1; onPicked: tab.currency(number ? "lei" : "eur") }
+                Choice { anchors { right: parent.right; verticalCenter: parent.verticalCenter } u: page.u; names: ["EUR", "LEI", "GBP"]; chosen: ["eur", "lei", "gbp"].indexOf(tab.money); onPicked: tab.currency(["eur", "lei", "gbp"][number]) }
             }
         }
         Text1 {

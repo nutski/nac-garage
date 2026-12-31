@@ -1,5 +1,6 @@
 // Chrome: three cream instruments with chrome rings in a wooden dashboard. Left the power, in the middle the battery, right the consumption (at a cable: outside).
 import QtQuick 2.0
+import "../../qml/Format.js" as F
 import "../../qml"
 
 Item {
@@ -33,13 +34,13 @@ Item {
             zones: [[0, 0.15, "#b5402f"]]
         }
         Text1 { x: 660; width: 600; horizontalAlignment: Text.AlignHCenter; y: 390; size: 27; color: art.pale; text: f.store + ", %" }
-        Text1 { x: 660; width: 600; horizontalAlignment: Text.AlignHCenter; y: 432; size: 48; color: art.ink; text: f.rangeText === "--" ? f.socText + (f.socUnit ? " %" : "") : f.rangeText + " km" }
+        Text1 { x: 660; width: 600; horizontalAlignment: Text.AlignHCenter; y: 432; size: 48; color: art.ink; text: f.rangeText === "--" ? f.socText + (f.socUnit ? " %" : "") : f.rangeText + " " + F.label("km") }
         Row {                                     // the drums of the trip counter
             x: 960 - width / 2; y: 506; spacing: 4
             Repeater {
                 model: 5
                 Rectangle {
-                    readonly property string s: { var t = f.moved && f.d.km !== undefined ? String(Math.floor(f.d.km * 10)) : "0"; while (t.length < 5) t = "0" + t; return t.slice(-5) }
+                    readonly property string s: { var t = f.moved && f.d.km !== undefined ? String(Math.floor(F.distance(f.d.km) * 10)) : "0"; while (t.length < 5) t = "0" + t; return t.slice(-5) }
                     width: 34; height: 46; radius: 3; color: index === 4 ? "#a8231a" : "#241b14"
                     Text1 { anchors.centerIn: parent; size: 34; color: art.cream; text: parent.s.charAt(index) }
                 }

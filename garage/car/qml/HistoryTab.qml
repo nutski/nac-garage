@@ -29,7 +29,7 @@ Item {
     }
     readonly property var total: F.unknown(F.sum(!byYear && !drives.length && all[shown] ? [all[shown]] : list))     // a month whose drives made room: its sums are still there
     // the car's bars end before a drive does: then the kWh are for less than the whole distance, and it is said for how much
-    readonly property string part: has.battery && total.used !== undefined && total.covered < 0.97 * total.km ? ", for " + F.fixed(total.covered) + " of " + F.unit(total.km, 0, "km") : ""
+    readonly property string part: has.battery && total.used !== undefined && total.covered < 0.97 * total.km ? ", for " + F.fixed(F.distance(total.covered)) + " of " + F.unit(total.km, 0, "km") : ""
     readonly property int places: byYear ? 12 : new Date(year, month + 1, 0).getDate()
     readonly property bool newest: byYear ? year >= today.getFullYear() : year * 12 + month >= today.getFullYear() * 12 + today.getMonth()
     readonly property bool oldest: { var k = Object.keys(all).sort()[0] || "9999-99"; return byYear ? String(year) <= k.slice(0, 4) : F.monthKey(year, month) <= k }
@@ -171,9 +171,9 @@ Item {
         property var items: (tab.has.battery ? [[F.least(tab.total, 1) + F.fixed(tab.total.back, tab.total.back < 10 ? 1 : 0), "kWh", "Won back", Style.ambiance.color_charge],
                              [F.least(tab.total, 0) + F.fixed(F.net(tab.total), 0), "kWh", "Battery", Style.ambiance.color_power]] : []).concat(
             tab.has.engine ? [[F.fixed(tab.total.litres, 1), "l", tab.has.fuel, Style.ambiance.color_orange]] : []).concat(
-            [[F.fixed(tab.total.km, 0), "km", "Distance", "transparent"]]).concat(
-            tab.hybrid ? [[F.fixed(F.electric(tab.total), 0), "% \u00b7 " + F.fixed(tab.total.ekm, 0) + " km", "Electric", "transparent"]]
-                       : [[tab.has.battery ? (F.per100(tab.total) === undefined ? "" : F.least(tab.total, 0)) + F.fixed(F.per100(tab.total), 1) : tab.total.km > 1 ? F.fixed(100 * tab.total.litres / tab.total.km, 1) : F.NONE, tab.has.battery ? "kWh/100 km" : "l/100 km", "Average", "transparent"]]).concat(
+            [[F.fixed(F.distance(tab.total.km), 0), F.label("km"), "Distance", "transparent"]]).concat(
+            tab.hybrid ? [[F.fixed(F.electric(tab.total), 0), "% \u00b7 " + F.unit(tab.total.ekm, 0, "km"), "Electric", "transparent"]]
+                       : [[tab.has.battery ? F.perText(tab.total) : tab.total.km > 1 ? F.fixed(F.economy(100 * tab.total.litres / tab.total.km, true), 1) : F.NONE, tab.has.battery ? F.label("kWh/100 km") : F.label("l/100 km"), "Average", "transparent"]]).concat(
             Object.keys(tab.cost).slice(0, 1).map(function(k) {       // in two currencies: the second one in small letters behind the first
                 return [F.fixed(Math.max(0, tab.cost[k]), tab.cost[k] < 10 ? 2 : 0), k + Object.keys(tab.cost).slice(1).map(function(n) { return " + " + F.fixed(Math.max(0, tab.cost[n]), 0) + " " + n }).join(""), "Cost, about", "transparent"]
             }))
