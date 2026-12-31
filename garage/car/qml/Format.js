@@ -15,6 +15,11 @@ function fixed(x, digits) {                       // 1286, 12 860 or -18, with a
 var packagedUK = false
 var uk = packagedUK
 function configure(conf) { uk = packagedUK || conf.units === "uk" }
+// metric or uk: what was chosen on the page "Settings" (DATA/settings.txt, units=), as long as garage.conf still says what it said then (unitsfrom=). Otherwise the installer had the last word.
+function units(conf, saved) {
+    var own = /(?:^|\n)units=(metric|uk)(?:\r?\n|$)/.exec(saved || ""), from = /(?:^|\n)unitsfrom=(\w+)/.exec(saved || ""), said = conf.units === "uk" ? "uk" : "metric"
+    return own && from && from[1] === said ? own[1] : said
+}
 function distance(x) { return uk && x != null ? x / 1.609344 : x }
 function economy(x, fuel) {
     if (!uk) return x

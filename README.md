@@ -2,7 +2,7 @@
 
 **An app of its own on the Peugeot NAC Wave 4 screen, in the car's own look.** It shows what the car knows but keeps to itself: energy or fuel used, range, every drive and what it cost, the 12 V battery, temperatures, sprint times. It also switches and adjusts your [nac_unchained](https://github.com/Omelnyk55/nac_unchained) mods from the driver's seat.
 
-- **[Optional UK display](garage/UK.md)**. In the installer choose Settings → Values → Display units → UK for miles, mph, imperial MPG, mi/kWh and 0–60 mph timing. Select £ separately and enter your UK prices.
+- **[Optional UK display](garage/UK.md)**. On the car's screen choose Settings → Garage → Units → UK, or in the installer Settings → Values → Display units → UK, for miles, mph, imperial MPG, mi/kWh and 0–60 mph timing. Select £ separately and enter your UK prices.
 - Made for the **508 Hybrid**, the **508 PSE**, the **508 1.5 diesel** and the **e-2008**. Since 2.3 also for **petrol, diesel and other hybrid or electric cars** with the same head unit.
 - **New in 2.9: the installer also installs the mods.** A page *Mods* in the window puts [nac_unchained](https://github.com/Omelnyk55/nac_unchained) 2.1 and our mods 28 and 29 on the car, [step 3](#step-3-the-mods). Updating Garage from a freshly downloaded folder now works while Garage is switched on. The tile can be reached on cars whose *Vehicle Apps* tab was hidden (seen on a 508 diesel).
 - **Since 2.8: the battery over Android Auto and CarPlay**, as a card, small, or as a panel over the right side. It is [mod 29](aa-corner/README.md), a mod of its own beside Garage; you choose the style in *Mods › Adjust*.
@@ -476,7 +476,7 @@ Open an [issue](../../issues) with your car, the firmware, the output of `.\gara
 | `garage/design/shared` | the shared parts of the designs; `garage/tools/make_designs.py` copies them into each one |
 | `garage/tools` | `window.py`, the installer's window; `garage.py`, which is behind it and behind `garage.cmd`, `which_car.py`, the cars by the NAC's coding, and `make_pages.py`, which adds the tile to a copy of your NAC's own page |
 | `garage/versions` | the earlier versions, for `back` and, for example, `install 2.4` |
-| `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
+| `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash units_test.sh`, `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
 | `vp2-camera` | mod 28 |
 | `aa-corner` | mod 29 |
 

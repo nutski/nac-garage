@@ -45,17 +45,21 @@ Item {
                 var w = line.trim().split("=")
                 if (w.length === 2 && line[0] !== "#") c[w[0]] = w[1]
             })
-            F.configure(c)
-            garage.conf = c
-            garage.read = true
-            readPrices()
-            if (garage.part("papers")) readPapers()
-            begin()
+            reader.read("/opt/garage/data/settings.txt", function(saved) {
+                garage.measure(F.units(c, saved))
+                garage.conf = c
+                garage.read = true
+                readPrices()
+                if (garage.part("papers")) readPapers()
+                begin()
+            })
         })
         readMods()
         reader.read("/tmp/garage/ask", function(text) { garage.question = M.asked(text) })
         reader.read("/opt/garage/state/news", function(text) { garage.news = M.news(text) })
     }
+    property string units: "metric"               // or uk. The tiles below ask for it, to be written anew when it changes; every other page is made anew when it opens
+    function measure(to) { F.configure({units: to}); units = to }
     function readMods() { reader.json("/tmp/garage/mods.json", function(x) { if (x) garage.mods = x }) }
     function readPrices() { reader.read("/opt/garage/data/prices.csv", function(text) { garage.prices = F.prices(text, garage.conf) }) }
     function readPapers() { reader.read("/opt/garage/data/papers.txt", function(text) { garage.papers = D.read(text) }) }
@@ -147,7 +151,7 @@ Item {
                 width: grid.w; height: grid.h; icon: "car"; text: "My car"; onTapped: garage.open("MyCar")
                 property string level: garage.has.battery ? F.percent(reader.live) : F.unit(F.value(reader.car, 487), 0, "%")       // of the battery, or of the tank
                 property var range: F.value(reader.car, garage.has.battery ? 346 : 755)
-                value: level === F.NONE ? "" : level + (range === undefined ? "" : " \u00b7 " + F.unit(range, 0, "km"))
+                value: garage.units === "" || level === F.NONE ? "" : level + (range === undefined ? "" : " \u00b7 " + F.unit(range, 0, "km"))
             }
             Tile {
                 visible: garage.has.known
@@ -159,7 +163,7 @@ Item {
                 visible: garage.has.known
                 width: grid.w; height: grid.h; icon: "drives"; text: "Drives"; onTapped: garage.open("Drives")
                 property var drive: reader.live.drive
-                value: reader.live.record === 0 ? "not recorded" : !drive || !drive.moved ? (older.free && older.free.days ? T.freeText(older.free) + ", no petrol" : "") : (garage.has.climate ? F.per100(drive) !== undefined : garage.has.both && F.allElectric(drive)) ? F.perText(drive, "kWh/100 km") : garage.has.battery ? (drive.back !== undefined ? F.least(drive, 1) + F.unit(drive.back, 1, "kWh won back") : F.unit(drive.won, 1, "km won back").replace(F.NONE, "")) :
+                value: garage.units === "" ? "" : reader.live.record === 0 ? "not recorded" : !drive || !drive.moved ? (older.free && older.free.days ? T.freeText(older.free) + ", no petrol" : "") : (garage.has.climate ? F.per100(drive) !== undefined : garage.has.both && F.allElectric(drive)) ? F.perText(drive, "kWh/100 km") : garage.has.battery ? (drive.back !== undefined ? F.least(drive, 1) + F.unit(drive.back, 1, "kWh won back") : F.unit(drive.won, 1, "km won back").replace(F.NONE, "")) :
                        drive.litres !== undefined && drive.km > 1 ? F.unit(100 * drive.litres / drive.km, 1, "l/100 km") : ""
             }
             Tile {

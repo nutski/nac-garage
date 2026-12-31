@@ -642,6 +642,8 @@ const own_ = /\bproperty\s+\w+\s+(top|bottom|left|right|baseline|horizontalCente
 const everyPage = fs.readdirSync(qml).map(f => path.join(qml, f)).concat(fs.readdirSync(path.join(qml, "../designs")).flatMap(d => fs.readdirSync(path.join(qml, "../designs", d)).map(f => path.join(qml, "../designs", d, f)))).filter(f => f.endsWith(".qml"))
 ok("no property with a name of Qt itself", everyPage.filter(f => own_.test(fs.readFileSync(f, "utf8"))).map(f => path.basename(f)), [])
 
+ok("units: the page Settings, until the installer says something else", [["", ""], ["uk", ""], [undefined, "plug=35\nunits=uk\nunitsfrom=metric\n"], ["uk", "units=metric\nunitsfrom=uk"], ["metric", "units=metric\nunitsfrom=uk\n"], ["uk", "units=uk\nunitsfrom=metric\n"], ["uk", "units=metric\n"], ["metric", "units=miles\nunitsfrom=metric\n"]].map(x => F.units({units: x[0]}, x[1])),
+    ["metric", "uk", "uk", "metric", "metric", "uk", "uk", "metric"])
 F.configure({units: "uk"})
 ok("UK distances", [F.unit(1.609344, 1, "km"), F.unit(96.56064, 0, "km/h")], ["1.0 mi", "60 mph"])
 ok("economy", [F.unit(5, 1, "l/100 km"), F.perText({avg:20}, "kWh/100 km")], ["56.5 UK MPG", "3.1 mi/kWh"])

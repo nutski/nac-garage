@@ -2,7 +2,7 @@
 # helper.sh - does the few things a page of Garage may ask for. A page can start no program: it writes one line into
 # /tmp/garage/request, the guard (garage.sh) sees it within 2 s and starts this script beside itself, one at a time.
 #
-#   request "NUMBER WORDS end"     price KWH LITRE LOST eur|lei|gbp | record on|off | plug off|5..80 | best clear | design NAME|none | told      only Garage's own files
+#   request "NUMBER WORDS end"     price KWH LITRE LOST eur|lei|gbp | record on|off | plug off|5..80 | units metric|uk | best clear | design NAME|none | told      only Garage's own files
 #                                  paper add KIND FIRST LAST KM0 KM1 NAME | paper set ID FIRST LAST KM0 KM1 NAME | paper del ID | paper seen ID STEP STEP
 #                                  mod NN on|off | adjust NN KEY=VALUE ... | before NN            the mods of nac_unchained
 #                                  keep | undo                                                    the question after the restart
@@ -86,6 +86,15 @@ plug() {                                        # below how many % the car asks 
     setting plug "$1"
     say "remind to plug in: $1"
     answer 1 "$([ "$1" = off ] && echo 'No reminder any more.' || echo "Garage reminds you below $1 %.")"
+}
+units() {                                       # how distances, speeds and consumption are shown. unitsfrom: what garage.conf said then; once the installer sends another word there, that one counts (Format.js, units)
+    part settings
+    case $1 in metric|uk) ;; *) refuse "Metric or UK?" ;; esac
+    stands; [ $? != 1 ] || refuse "Only while the car stands."
+    from=metric; ! tr -d '\r' <"$G/garage.conf" 2>/dev/null | grep -qxF units=uk || from=uk
+    setting units "$1" unitsfrom $from
+    say "units: $1"
+    answer 1 "$([ "$1" = uk ] && echo 'Shown in miles from now on.' || echo 'Shown in kilometres from now on.')"
 }
 record() {
     part settings
@@ -477,7 +486,7 @@ case $1 in
         [ "$x" = end ] || refuse "Not understood."
         set -- $words
         case $what in
-            price|record|plug|best|score|design|mod|adjust|before|undo|paper) $what "$@" ;;
+            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper) $what "$@" ;;
             keep) rm -f "$S/asking" "$T/ask"; flush "$S"; say "change kept"; answer 1 "Kept." ;;
             told) rm -f "$S/news"; flush "$S"; answer 1 "Told." ;;          # the start page has shown what is in it
             *) refuse "Not understood." ;;

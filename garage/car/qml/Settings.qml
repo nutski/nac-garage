@@ -70,6 +70,10 @@ Page {
             if (page.reader.asking !== "") return
             page.reader.ask("design " + name, 10, function(ok, text) { tab.good = ok; tab.said = text; if (ok) page.garage.first = name === "none" ? "" : name })
         }
+        function units(to) {
+            if (page.reader.asking !== "") return
+            page.reader.ask("units " + to, 10, function(ok, text) { tab.good = ok; tab.said = text; if (ok) page.garage.measure(to) })
+        }
         function remind(x) { limit = x; moved = true; said = ""; later.restart() }
         function plug() { return "plug " + (limit ? limit : "off") }
         function saveLimit() {
@@ -178,6 +182,16 @@ Page {
                 }
             }
             SettingsLine {
+                visible: page.has.known
+                u: page.u; name: "Units"; note: "UK: miles, mph and MPG or mi/kWh"
+                Choice {
+                    anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                    u: page.u; wide: 160 * u; names: ["METRIC", "UK"]
+                    chosen: !page.garage ? -1 : page.garage.units === "uk" ? 1 : 0
+                    onPicked: tab.units(number ? "uk" : "metric")
+                }
+            }
+            SettingsLine {
                 u: page.u; name: "Record drives"; note: "for the pages \u201cDrives\u201d. Kept on the NAC only"
                 Choice {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
@@ -188,7 +202,7 @@ Page {
             }
         }
         Text1 {
-            x: 25 * u; y: (11 + 108 * (1 + (page.has.battery ? 1 : 0) + (page.has.known ? 1 : 0))) * u; width: parent.width - 50 * u
+            x: 25 * u; y: (11 + 108 * (1 + (page.has.battery ? 1 : 0) + (page.has.known ? 2 : 0))) * u; width: parent.width - 50 * u
             size: 27 * u
             elide: Text.ElideRight
             color: tab.good ? Style.ambiance.color_info : Style.ambiance.color_orange
