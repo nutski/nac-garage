@@ -2,6 +2,7 @@
 
 **An app of its own on the Peugeot NAC Wave 4 screen, in the car's own look.** It shows what the car knows but keeps to itself: energy or fuel used, range, every drive and what it cost, the 12 V battery, temperatures, sprint times. It also switches and adjusts your [nac_unchained](https://github.com/Omelnyk55/nac_unchained) mods from the driver's seat.
 
+- **[Optional UK display](garage/UK.md)**. In the installer choose Settings → Values → Display units → UK for miles, mph, imperial MPG, mi/kWh and 0–60 mph timing. Select £ separately and enter your UK prices.
 - Made for the **508 Hybrid**, the **508 PSE**, the **508 1.5 diesel** and the **e-2008**. Since 2.3 also for **petrol, diesel and other hybrid or electric cars** with the same head unit.
 - **New in 2.7: the 508 1.5 diesel.** It is in the installer's list of cars. A page *Power* with the engine's torque and ≈ kW, how far you rolled without fuel and how long you stood with the engine on, and a hint to let the turbo cool ([see them](#power-coasting-and-the-turbo)).
 - **Since 2.6: papers with reminders, and the 508 PSE as a car of its own.** A tile *Papers* for the inspection, the insurance, vignettes and reminders of your own, by date or by distance ([see them](#papers-and-reminders)). The installer has a step *Settings*, the PSE gets its own picture with the rear motor, and a blue *Cold engine* shows while the petrol engine is cold.

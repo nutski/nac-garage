@@ -681,7 +681,7 @@ class Window:
         if not self.form or self.form[0] != self.car:            # the values stay while you go from one side to the other
             now = values_of(self.car)
             more = {c[0]: tk.StringVar(value=now.get(c[0], '')) for c in offered(self.car)}
-            more.update({k: tk.StringVar(value=now.get(k, '')) for k in ('price_kwh', 'price_litre')}, money=tk.StringVar(value='lei' if now.get('money') == 'lei' else '\u20ac'))
+            more.update({k: tk.StringVar(value=now.get(k, '')) for k in ('price_kwh', 'price_litre')}, money=tk.StringVar(value=now.get('money') if now.get('money') in ('lei', '£') else '\u20ac'))
             self.form = (self.car, {k: tk.IntVar(value=v) for k, v in parts_of(self.car).items()}, more, now)
         _, parts, more, now = self.form
         self.title('Settings')
@@ -703,7 +703,7 @@ class Window:
                 if kind in fits or not kind:
                     tk.Label(f, text=words, font=self.font(15), fg=DIM, bg=BG).pack(side='left', padx=(0, self.px(6)))
                     tk.Entry(f, textvariable=more[name], font=self.font(16), fg=TEXT, bg=CARD, insertbackground=TEXT, relief='flat', width=6, justify='center').pack(side='left', ipady=self.px(3), padx=(0, self.px(12)))
-            for value in ('\u20ac', 'lei'):
+            for value in ('\u20ac', 'lei', '£'):
                 self.pick(f, value, more['money'], value, size=15, side='left', padx=(0, self.px(4)))
             self.text(self.body, 'Only until you set prices on the page Settings in the car. Empty: no costs are shown.', 13, DIM, pady=(0, self.px(10)))
             for name, words, choices, counts, _ in offered(self.car):
