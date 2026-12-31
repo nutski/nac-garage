@@ -1,0 +1,6 @@
+c5f653ed8cc054ce0d0f9f07b7d4b35a  usr/bin/ovip/Vehicle/parkaid
+501a28db6032c27d8312a077b5512e3a  usr/lib/ovip/Vehicle/libVP2.so
+1aadf70255684b4308c95c517b9792f2  usr/lib/libxsg.so
+8f953c9485d32c551895659ea5f2eca7  usr/lib/ovip/Vehicle/DriveHMILib/libDriveHMILib.so.1.0.0
+e78252848ab149949aed3e5da8f43f1f  usr/lib/libdriveapi.so.1.0.0
+3c229b57312bea934b421a0ac148ebae  usr/lib/ovip/HMIInternal/HMIInternalApplication/libHMIInternalApplication.so.1.0.0

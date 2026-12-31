@@ -16,6 +16,7 @@
 # Files of better_camera: get_better_camera.py fetches them from the author. Not to be passed on from here.
 /vp2-camera/28_VP2_Camera/payload/libs/
 /vp2-camera/28_VP2_Camera/payload/pages/
+/vp2-camera/28_VP2_Camera/payload/pages-*/
 
 # Pages of the NAC itself
 stock-pages/

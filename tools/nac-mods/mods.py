@@ -466,11 +466,17 @@ def settle(car):
 
 
 # ---- what was there before the first install: the release from its author ----
+def camera_complete(d):
+    """every file its list names is there. A folder completed before 44.06.44.22 was added has the libraries, but not the page for that firmware"""
+    names = d/'payload/payload.md5'
+    return (d/'payload/libs').is_dir() and (not names.exists() or all((d/'payload'/line.split(None, 1)[1]).is_file() for line in names.read_text(encoding='ascii').splitlines() if line.strip()))
+
+
 def camera():
     """mod 28 is complete only with better_camera's files, which only their author gives out: fetched once, checked by its own script"""
     d = own('28')
     script = HERE.parents[1]/'vp2-camera/get_better_camera.py'
-    if d and not (d/'payload/libs').is_dir() and script.exists():
+    if d and not camera_complete(d) and script.exists():
         if subprocess.run([sys.executable, '-I', '-X', 'utf8', str(script)]).returncode:
             stop('Mod 28 could not be completed. With the internet on: mods.cmd fetch. Nothing was changed on the car.')
 

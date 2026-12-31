@@ -1,5 +1,5 @@
 #!/bin/sh
-# feature-apply.sh [--status] - mod 28 (version 1.0, 26.12): what it has in /etc is as it should be, or it is gone (switched off, switched off by its guard, other
+# feature-apply.sh [--status] - mod 28 (version 1.1, 31.12: + 44.06.44.22): what it has in /etc is as it should be, or it is gone (switched off, switched off by its guard, other
 # programs than the libraries were made for). Run by install.sh and uninstall.sh, and by nac-unchained.service at every start.
 #   in /etc: two units and their links in oip-cpi-mandatory.target.wants, the link better_camera.conf, and through the shared list of the
 #   framework (preload-sync.sh) one library in each of three programs. The list names them in /run/nacu28: only camera-boot.sh leads them from
@@ -55,7 +55,7 @@ if [ -z "$off" ]; then                           # can it work here at all?
     f=$(foreign)
     if [ ! -d "$WANTS" ]; then why="$WANTS is not on this NAC"
     elif [ -n "$(wrong_sums "$D" "$D/payload.md5")" ]; then why="its own files are not as built: run install.sh again"
-    elif ! known_programs; then why="the NAC's programs are not those of its firmware 44.07.33.32 (an update?)"
+    elif ! known_programs; then why="the NAC's programs are not those of firmware $FIRMWARES (an update?)"
     elif [ -n "$f" ]; then why="better_camera was installed with its own installer: $f"
     elif mod_08; then why="mod 08 is on: only one of the two can draw the camera"
     else why=; fi

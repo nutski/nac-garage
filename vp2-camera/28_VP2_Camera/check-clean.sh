@@ -19,8 +19,9 @@ for f in $(find "$R/etc" "$R/opt" "$R/lib/systemd" 2>/dev/null | grep -E 'nacu28
 over=$(laid)
 if [ -n "$over" ]; then info "something is laid over the camera pages, their files can be compared after a restart:" $over
 else
-    w=$(wrong_sums "$R/" "$PL/pages.md5")
-    if [ -z "$w" ]; then ok "the five camera pages are the original ones"; else info "not the original camera pages of 44.07.33.32 (28 never writes them): $w"; fi
+    which_firmware "$PL"                         # not known: compared with 44.07.33.32
+    w=$(wrong_sums "$R/" "$PL/pages$V.md5")
+    if [ -z "$w" ]; then ok "the five camera pages are the original ones"; else info "not the original camera pages of $FIRMWARES (28 never writes them): $w"; fi
 fi
 echo "== running now"
 if [ -e "$RUN" ]; then left "$RUN (in memory: gone after a restart)"; else ok "nothing of it in memory"; fi

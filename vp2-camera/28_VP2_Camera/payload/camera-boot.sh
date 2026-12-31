@@ -50,7 +50,7 @@ boot() {
     w=$(wrong_sums "$D" "$D/payload.md5"); [ -z "$w" ] || own "!! not as built: $w"
     known_programs || own "!! the NAC's programs are not those the libraries were made for"
     w=$(laid); [ -z "$w" ] || own "!! something else is laid over the camera pages already:" $w
-    w=$(wrong_sums "$R/" "$D/pages.md5"); [ -z "$w" ] || own "!! not the NAC's original camera pages: $w"
+    w=$(wrong_sums "$R/" "$D/pages$V.md5"); [ -z "$w" ] || own "!! not the NAC's original camera pages: $w"
     w=$(foreign); [ -z "$w" ] || own "!! better_camera is there with its own installer: $w"
     ! mod_08 || own "!! mod 08 is on"
     # ---- from here on this start counts, and a stop in between takes everything back
@@ -62,8 +62,8 @@ boot() {
     trap 'take_back; unconfirmed "$before"; own "!! stopped halfway"' TERM INT HUP
     back() { take_back; unconfirmed "$before"; own "!! $*"; }
     mkdir -p "$RUN" && chmod 755 "$RUN" || back "cannot make $RUN"
-    for f in $PAGES; do mount -o bind "$D/pages/$f" "$R/$Q/$f" || back "cannot lay our page over $f"; done
-    w=$(wrong_sums "$R/" "$D/laid.md5"); [ -z "$w" ] || back "our pages do not show: $w"
+    for f in $PAGES; do mount -o bind "$(page "$f")" "$R/$Q/$f" || back "cannot lay our page over $f"; done
+    w=$(wrong_sums "$R/" "$D/laid$V.md5"); [ -z "$w" ] || back "our pages do not show: $w"
     # shellcheck disable=SC2086
     settings "# written at every start of the NAC from WORDS in /opt/nac-unchained/features/$ID/config" $W &&
         cmp -s "$CONF" "$RUN/better_camera.conf" || back "the settings do not reach /etc/better_camera.conf"

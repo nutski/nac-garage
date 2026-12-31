@@ -2,4 +2,4 @@
 NAME=VP2 Camera
 INFO=for cars with VisioPark 2 (front and rear camera): the camera on the whole wide screen, sharper, front camera by pressing the Car key twice
 ALT=08
-FIRMWARE=44.07.33.32
+FIRMWARE=44.07.33.32 44.06.44.22

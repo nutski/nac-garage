@@ -91,7 +91,7 @@ def pictures(car):
 def mods_ready():
     """the mods are on this PC, mod 28 complete"""
     camera = M.own('28')
-    return bool(M.releases()) and (not camera or (camera/'payload/libs').is_dir())
+    return bool(M.releases()) and (not camera or M.camera_complete(camera))
 
 
 def mods_version():

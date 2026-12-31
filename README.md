@@ -319,7 +319,7 @@ Leave the folder `/var/temp/NAC_UNCHAINED` on the NAC: step 4 needs it.
 
 ### Step 4: mod 28, only with VisioPark 2
 
-Only firmware **44.07.33.32**.
+Only firmware **44.07.33.32** or **44.06.44.22**. The second one was tried on the PC only, in no car yet: [what is different there](vp2-camera/README.md#firmware).
 
 > [!WARNING]
 > **This changes the picture you reverse with.** The main picture is stretched sideways to fill the screen (about 1.9 times as wide, the same height), so widths and sideways distances look different from before. Try it first in an empty place. It can crash or freeze and leave you without a picture: use your mirrors and look around, never rely on the camera alone. With *Whole screen* off (`fullscreen=0`) the picture keeps Peugeot's size.
@@ -342,7 +342,7 @@ Only firmware **44.07.33.32**.
    ```
 4. Restart the NAC. Pressing the **Car** key twice opens the front camera.
 
-If the installer says `not as built: libs/...`, step 1 was skipped. More about it: [vp2-camera/README.md](vp2-camera/README.md).
+If the installer says `not as built: libs/...` or `pages-44.06.44.22/...`, step 1 was skipped, or done with an older version of this folder. More about it: [vp2-camera/README.md](vp2-camera/README.md).
 
 ### Step 5: Garage
 
@@ -479,7 +479,7 @@ Open an [issue](../../issues) with your car, the firmware, the output of `.\gara
 | `garage/design/shared` | the shared parts of the designs; `garage/tools/make_designs.py` copies them into each one |
 | `garage/tools` | `window.py`, the installer's window; `garage.py`, which is behind it and behind `garage.cmd`, `which_car.py`, the cars by the NAC's coding, and `make_pages.py`, which adds the tile to a copy of your NAC's own page |
 | `garage/versions` | the earlier versions, for `back` and, for example, `install 2.4` |
-| `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash units_test.sh`, `python3 look_test.py` and `python3 seat_test.py` (Linux or WSL), `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
+| `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash units_test.sh`, `bash camera_test.sh` (Linux or WSL), `python3 look_test.py` and `python3 seat_test.py` (Linux or WSL), `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
 | `vp2-camera` | mod 28 |
 | `aa-corner` | mod 29 |
 

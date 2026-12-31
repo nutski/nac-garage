@@ -30,11 +30,11 @@ if [ -z "$vp2" ]; then                           # the camera program loads the 
         *) die "the NAC does not say which camera this car has. Show the camera picture once (reverse gear), then run this again" ;;
     esac
 fi
-w=$(wrong_sums "$R/" "$PL/programs.md5"); [ -z "$w" ] || die "not the programs of firmware 44.07.33.32: ${w% }"
+which_firmware "$PL" || die "not the programs of firmware $FIRMWARES: ${w% }"
 over=$(laid)
 if [ -f "$RUN/applied" ]; then say "the mod is on in this start: the NAC's own camera pages were compared when it began"
 elif [ -n "$over" ]; then die "something is laid over the camera pages ($(echo $over)). Restart the NAC first"
-else w=$(wrong_sums "$R/" "$PL/pages.md5"); [ -z "$w" ] || die "not the NAC's original camera pages: ${w% }"; fi
+else w=$(wrong_sums "$R/" "$PL/pages$V.md5"); [ -z "$w" ] || die "not the NAC's original camera pages: ${w% }"; fi
 . "$ROOT/_framework/fw-detect.sh"
 fw_confirm 28 "$ROOT" 28 || exit 1
 
@@ -47,8 +47,8 @@ mkdir -p "$ST" && touch "$D/DISABLED" && rm -rf "${N:?}" && cp -r "$PL" "$N" || 
 w=$(wrong_sums "$N" "$N/payload.md5"); [ -z "$w" ] || die "not as built after copying (no room in /opt?): ${w% }"
 if [ -z "$reset" ] && grep -q '^CONFIG_VERSION=1' "$D/config" 2>/dev/null; then say "your settings stay as they are ($D/config)"; rm -f "$N/config"
 else cmp -s "$PL/config" "$N/config" || die "cannot copy the settings (no room in /opt?)"; fi
-chmod -R u=rwX,go=rX "$N" && chmod 755 "$D" "$ST" "$N"/*.sh && rm -rf "${D:?}/libs" "${D:?}/none" "${D:?}/pages" && mv -f "$N"/* "$D/" && rmdir "$N" || die "cannot put the files in their place"
-rm -f "${D:?}/programs.seen" "${ST:?}/pending" "${ST:?}/tripped" "${ST:?}/forced" "${ST:?}/on" "${ST:?}/crashed"; sync
+chmod -R u=rwX,go=rX "$N" && chmod 755 "$D" "$ST" "$N"/*.sh && rm -rf "${D:?}/libs" "${D:?}/none" "${D:?}/pages" "${D:?}"/pages-*/ && mv -f "$N"/* "$D/" && rmdir "$N" || die "cannot put the files in their place"
+rm -f "${D:?}"/programs*.seen "${ST:?}/pending" "${ST:?}/tripped" "${ST:?}/forced" "${ST:?}/on" "${ST:?}/crashed"; sync
 
 # ---- 3. on
 rm -f "${D:?}/DISABLED"

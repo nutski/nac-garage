@@ -9,9 +9,15 @@ The picture is the work of smeukinou: [better_camera](https://github.com/smeukin
 
 It runs in our 508 Hybrid since 27 December 2026, beside mods 01, 03, 05, 06 and 09 of nac_unchained at commit `243e08b`, the last state before release 2.0. Beside release 2.0 it was tested on the PC, with 01, 03, 05, 06 and 10, but in no car yet.
 
+## Firmware
+
+It takes **44.07.33.32** and **44.06.44.22**, and tells them by the checksums of the six programs it works with. A mix of the two, or any other firmware, is refused, and the camera stays Peugeot's own.
+
+**44.06.44.22 was tried on the PC only, in no car yet.** better_camera's author calls the support for it experimental. The three libraries are the same for both; the page `DRIVE_0158` is not, because the one for 44.07.33.32 needs a button that 44.06.44.22 doesn't have. Two functions the library for the *Car* key asks for are missing there too. It looks first and goes on without them, but pressing the key twice may just open the normal page.
+
 ## Installation
 
-better_camera has no licence, so its files are not in this repository. `get_better_camera.py` fetches them from the author, always the version that was tested here, and compares every file with its checksum.
+better_camera has no licence, so its files are not in this repository. `get_better_camera.py` fetches them from the author, always the same version (since 31 December 2026 the one of 29 December, for both firmwares), and compares every file with its checksum.
 
 On your PC, in the folder `vp2-camera`:
 
@@ -27,7 +33,7 @@ cd /var/temp/NAC_UNCHAINED
 sh 28_VP2_Camera/install.sh
 ```
 
-Restart the NAC. If the installer says `not as built: libs/...`, the download step above was skipped. The installer changes nothing and says why if the car has VisioPark 1, if mod 08 or better_camera's own installation is there, or if a file isn't the one it knows.
+Restart the NAC. If the installer says `not as built: libs/...` or `pages-44.06.44.22/...`, the download step above was skipped, or done with an older version of this folder: run it again. The installer changes nothing and says why if the car has VisioPark 1, if mod 08 or better_camera's own installation is there, or if a file isn't the one it knows.
 
 ## Settings
 

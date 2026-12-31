@@ -23,14 +23,26 @@ wrong_sums() {                                   # DIR LIST: which files of LIST
     ( cd "$1" 2>/dev/null && md5sum $names </dev/null 2>/dev/null ) |
         awk '!l { sub(/^\*/, "", $2); have[$2] = $1; next } NF == 2 { n++; if (have[$2] != $1) printf "%s ", $2 } END { if (!n) printf "an empty list " }' - l=1 "$2"
 }
-known_programs() {                               # the ones the libraries were made for? By size and date, and only when those changed by their sums
+# Two firmwares, each with its own lists and its own page DRIVE_0158: V is what their names end with, nothing for 44.07.33.32
+FIRMWARES="44.07.33.32 or 44.06.44.22" V=
+which_firmware() {                               # DIR: V for the lists in DIR that fit ALL programs of this NAC, so a mix of two firmwares is none. If none fits: w = what is wrong
+    w=
+    for V in '' -44.06.44.22; do
+        off_by=$(wrong_sums "$R/" "$1/programs$V.md5")
+        [ -n "$off_by" ] || { w=; return 0; }
+        [ -n "$w" ] && [ ${#off_by} -ge ${#w} ] || w=$off_by          # of the firmware that is nearest
+    done
+    V=; return 1
+}
+page() { if [ -f "$D/pages$V/$1" ]; then echo "$D/pages$V/$1"; else echo "$D/pages/$1"; fi; }           # NAME: our page for this firmware
+known_programs() {                               # the ones the libraries were made for (V: which firmware)? By size and date, and only when those changed by their sums
     [ -s "$D/programs.md5" ] || return 1
     names_in "$D/programs.md5"
     # shellcheck disable=SC2086
     ( cd "$R/" && ls -l $names 2>&1 ) >"$T/nacu28.seen"
-    cmp -s "$T/nacu28.seen" "$D/programs.seen" && return 0
-    [ -z "$(wrong_sums "$R/" "$D/programs.md5")" ] || return 1
-    cp "$T/nacu28.seen" "$D/programs.seen" 2>/dev/null
+    for V in '' -44.06.44.22; do cmp -s "$T/nacu28.seen" "$D/programs$V.seen" && return 0; done
+    which_firmware "$D" || return 1
+    rm -f "${D:?}"/programs*.seen; cp "$T/nacu28.seen" "$D/programs$V.seen" 2>/dev/null
     return 0
 }
 laid() { awk -v q="/$Q/" 'index($5, q) == 1 { print substr($5, length(q)+1) }' "$R/proc/self/mountinfo" 2>/dev/null; }          # over which camera pages is another file laid?
