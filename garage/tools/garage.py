@@ -808,8 +808,8 @@ def in_groups(rows, all_of_them):
 
 
 def once_there(car, name, words):
-    """One of the little programs that are never installed, garage-NAME: into the NAC's memory, run once, taken away again -> (exit code, what it said)"""
-    code, out = ssh(car, right_nac(car)+f'd=/tmp/garage-{name}.$$; trap \'rm -rf "$d"\' EXIT; mkdir "$d" && cat >"$d/{name}" && chmod 700 "$d/{name}" || exit 74; "$d/{name}" '+' '.join(words), (HERE/f'garage-{name}').read_bytes())
+    """One of the little programs, garage-NAME: into the NAC's memory, run once, taken away again -> (exit code, what it said)"""
+    code, out = ssh(car, right_nac(car)+f'd=/tmp/garage-{name}.$$; trap \'rm -rf "$d"\' EXIT; mkdir "$d" && cat >"$d/{name}" && chmod 700 "$d/{name}" || exit 74; "$d/{name}" '+' '.join(words), (APP/'car/bin/garage-seat' if name == 'seat' else HERE/f'garage-{name}').read_bytes())
     if code == 74:
         stop('The little program could not be written into the memory of the NAC. Nothing was changed.')
     told(car, code, b'')

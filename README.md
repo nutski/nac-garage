@@ -241,7 +241,7 @@ These pictures are from versions 1.7 and 1.8; since then the battery's % at the 
 | ![Overview](pictures/overview.png) **Overview:** each value at the part it belongs to | ![Battery](pictures/battery.png) **Battery:** charge, range, drive mode, eSave |
 | ![12 V battery](pictures/12v-battery.png) **12 V battery:** with its lowest and highest value since the start | ![Sport](pictures/sport.png) **Sport:** 0–50, 0–100, 80–120, ¼ and ½ mile. The clock starts by itself. Only for closed roads |
 
-The **Massage** tiles open the car's own massage page of that seat with one tap (cars with massage seats). If only one front seat has massage, only its tile is there: `.\garage.cmd 508 massage` or `coding` asks the car once which it is, and the next `install`, `try` or `settings` sends it. As long as that is not known, both are there. *Front seat massage* in the settings (`massage=`) still switches them on or off altogether.
+The **Massage** tiles open the car's own massage page of that seat with one tap (cars with massage seats). They ask the NAC for it directly, so i-Cockpit Amplify is not needed. That way is not yet tried in a car. If only one front seat has massage, only its tile is there: `.\garage.cmd 508 massage` or `coding` asks the car once which it is, and the next `install`, `try` or `settings` sends it. As long as that is not known, both are there. *Front seat massage* in the settings (`massage=`) still switches them on or off altogether.
 
 "≈" means calculated, "≥" means that the car's own scale ended there, and "--" means that the car doesn't send this value.
 

@@ -78,6 +78,19 @@ ok("which massage tiles: by the coding; also with the owner's on; not known: bot
 const home = fs.readFileSync(path.join(qml, "Home.qml"), "utf8")
 ok("the massage tiles go by it", [["driver", "seat_left"], ["passenger", "seat_right"]].map(x => { const line = home.split("\n").find(l => l.indexOf('"' + x[1] + '"') > 0), when = /visible: ([^;]+);/.exec(line)[1]
     return ["driver", "passenger", "both", ""].map(s => !!eval("(garage => " + when + ")")({has: {massage: s !== "", seats: s}})) }), [[true, false, true, false], [false, true, true, false]])
+const tap = (answers, taps) => {
+    const said = [], fn = home.slice(home.indexOf("function massage(seat)"), home.indexOf("function open(page)")).replace("function massage(seat)", "box.massage = function(seat)")
+    const box = {opening: "", unopened: "", massageAt: 0, said: said, nac: {item: {amplify: () => said.push("amplify")}},
+        reader: {ask: (words, secs, done) => { said.push(words); answers.forEach(a => done(a[0], a[1])) }, write: (file, text, done) => { said.push(text.replace(/ .*/, "")); done() }}}
+    new Function("box", "with (box) {" + fn + "}")(box)
+    taps.forEach(seat => box.massage(seat))
+    return [said, box.opening, box.unopened]
+}
+ok("a tap: straight to the seat's screen, not by way of Amplify; a second tap at once does nothing", tap([[true, "Passed on."]], ["driver", "driver"]), [["massage driver"], "", ""])
+ok("no answer yet: it says opening, and does not ask again", tap([], ["passenger", "driver"]), [["massage passenger"], "passenger", ""])
+ok("it did not open: the older way, and the reason", tap([[false, "why"]], ["passenger"]), [["massage passenger", "passenger", "amplify"], "", "why"])
+ok("late, then good after all", tap([[false, "No answer yet."], [true, "Passed on."]], ["driver"]), [["massage driver", "driver", "amplify"], "", ""])
+ok("late, then not: the older way only once", tap([[false, "No answer yet."], [false, "why"]], ["driver"]), [["massage driver", "driver", "amplify"], "", "why"])
 ok("another hybrid: no massage, no pictures of this car", [has({powertrain: "hybrid"}), Car.of({powertrain: "hybrid"}).carline], ["known engine battery both", 0])
 // the 508 PSE: a car of its own, with a second motor at the back and nothing measured in it
 const pse = Car.of({car: "508-pse", powertrain: "hybrid", massage: "on"}), other = Car.of({car: "3008", powertrain: "hybrid", rear: "on"})

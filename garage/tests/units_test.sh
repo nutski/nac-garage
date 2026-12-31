@@ -56,4 +56,12 @@ printf '558 1 0\n' >"$top/says"; measures=0 measure_at=60
 run 0 3000 "" >"$top/n"; ok "known at once: not again while nobody looks" "$(cat "$top/n")" 1
 run 3002 3240 "" open >"$top/n"; ok "a page is open: every two minutes" "$(cat "$top/n")" 3
 run 3242 20000 "" open >"$top/n"; ok "not without end" "$(cat "$top/n")" 40
+
+# ---- the massage tiles: a stand-in for garage-seat
+seat() { printf '#!/bin/bash\necho "$*" >>"%s/seat"\nexit %s\n' "$top" "$1" >"$G/bin/garage-seat"; chmod +x "$G/bin/garage-seat"; }
+rm -f "$G/bin/garage-seat"; ok "massage, the program is missing" "$(ask 'massage driver')" "1 A part of Garage is missing. Installing Garage again brings it back."
+seat 0
+for x in driver passenger; do ok "massage $x" "$(ask "massage $x") $(cat "$top/seat")" "0 Passed on. $x"; rm -f "$top/seat"; done
+for x in "" " back" " driver passenger" " -b"; do ok "massage$x" "$(ask "massage$x") $(cat "$top/seat" 2>/dev/null)" "1 Which seat? "; done
+for x in 1:did.not.take.it 3:was.not.there 4:broke.off 124:broke.off; do seat "${x%%:*}"; ok "massage, garage-seat says ${x%%:*}" "$(ask 'massage driver' | grep -c "^1 .*${x#*:}")" 1; done
 echo "units: $n checks, $([ $bad = 0 ] && echo ALL PASSED || echo "$bad FAILED")"; [ $bad = 0 ]

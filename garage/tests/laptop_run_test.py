@@ -591,7 +591,7 @@ def part_massage(nac):
     tools, store = nac.top/'garage/tools', nac.r/'Data/mnt-wt'
     log = nac.stub/'seat'
     coded = lambda has, which: (tools/'garage-coding').write_text(f'#!/bin/sh\nfor x; do case $x in ca81) echo "$x {has}" ;; ca90) echo "$x {which}" ;; esac; done; echo "end $#"\n', newline='\n')      # noqa: E731
-    seat = lambda text: (tools/'garage-seat').write_text(f"#!/bin/sh\necho \"$*\" >>'{log.as_posix()}'\n{text}\n", newline='\n')      # noqa: E731
+    seat = lambda text: (nac.top/'garage/car/bin/garage-seat').write_text(f"#!/bin/sh\necho \"$*\" >>'{log.as_posix()}'\n{text}\n", newline='\n')      # noqa: E731
     seat('echo passed on')
     tiles, line = [], lambda: [dict(x.split('=', 1) for x in (nac.ws/'508/garage.conf').read_text(encoding='utf-8').splitlines() if x[:1] != '#' and '=' in x)[k] for k in ('massage_coded', 'massage_seats')]      # noqa: E731
     coded('01', '02')

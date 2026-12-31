@@ -1,11 +1,11 @@
 /*
- * garage-seat - opens the car's own massage screen of a front seat. For "garage.cmd CAR massage SEAT" only: the laptop sends it into the NAC's memory, runs it once and
- * takes it away again. It is never installed.
+ * garage-seat - opens the car's own massage screen of a front seat. The massage tiles start it (car/run/helper.sh), once for each tap.
+ * "garage.cmd CAR massage SEAT" sends it into the NAC's memory, runs it once and takes it away again: a test that needs no Garage on the car.
  *
  *   garage-seat [-b SOCKET] driver|passenger
  *   0: the NAC has passed it on to the program with the massage screens   1: it has not   2: not a seat   3: the NAC's screen manager is not there   4: the line broke
  *
- * Why not by way of i-Cockpit Amplify, as the tiles do it: a car without Amplify (a 508 PSE) never shows Amplify's page, but it has the same massage screens. The buttons of the
+ * Why not by way of i-Cockpit Amplify, as the tiles did it before: a car without Amplify (a 508 PSE) never shows Amplify's page, but it has the same massage screens. The buttons of the
  * seats have an event each (INFO_PUSH_MASSAGING_DRIVER, _PASSENGER), and the NAC's screen manager takes such an event from any program that is registered with it: that is how the
  * NAC's own pages open each other. The program with the massage screens still looks itself whether the seat is coded and has said a valid program, and stays away if not.
  *

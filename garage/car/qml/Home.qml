@@ -19,6 +19,8 @@ Item {
     property var news: null                       // what happened since Garage was open the last time (Mods.js), told once
     property string fault: ""                     // a page of Garage that cannot be opened
     property real massageAt: 0
+    property string opening: ""                   // the seat whose massage screen was asked for, until there is an answer
+    property string unopened: ""                  // why it did not open
     property bool read: false                     // garage.conf was read: only then it is clear which tiles there are
     property string design: ""                    // the design that is on the stage (Stage.qml)
     readonly property string design_: sub.item && sub.item.design !== undefined ? design : ""         // ... while it is there: then it says by itself what there is to say
@@ -85,11 +87,17 @@ Item {
         send(0)
     }
 
-    // The car's own massage screen: leave a mark, then open the car's Amplify page, which reads it and goes on to that screen.
+    // The car's own massage screen. helper.sh asks the NAC for it (garage-seat), that also works in a car without i-Cockpit Amplify. If the NAC does not take it, the older way is tried:
+    // leave a mark, then open the car's Amplify page, which reads it and goes on to that screen. A car without Amplify stays where it is, and the reason is there to read.
     function massage(seat) {
-        if (Date.now() - massageAt < 5000) return // a second tap would leave a second mark
-        massageAt = Date.now()
-        reader.write("/tmp/garage/open-massage", seat + " " + massageAt, function() { if (nac.item) nac.item.amplify() })
+        if (opening !== "" || Date.now() - massageAt < 5000) return // a second tap would ask a second time
+        massageAt = Date.now(); opening = seat; unopened = ""
+        reader.ask("massage " + seat, 20, function(ok, text) {
+            var again = opening === ""            // it was late, and that was said already
+            opening = ""
+            unopened = ok ? "" : text
+            if (!ok && !again) reader.write("/tmp/garage/open-massage", seat + " " + Date.now(), function() { if (nac.item) nac.item.amplify() })
+        })
     }
     function open(page) {
         if (page === "energy" || page === "trip") { if (nac.item) nac.item[page]() }
@@ -188,8 +196,8 @@ Item {
                 value: garage.mods.length ? M.running(garage.mods) + " on" : ""
             }
             Tile { width: grid.w; height: grid.h; visible: garage.part("designs") && garage.has.known; icon: "designs"; text: "Designs"; value: garage.first && garage.first !== "live" ? garage.first.charAt(0).toUpperCase() + garage.first.slice(1) : ""; onTapped: garage.open("Designs") }
-            Tile { width: grid.w; height: grid.h; visible: garage.has.massage && garage.has.seats !== "passenger"; icon: "seat_left"; text: "Massage"; value: "driver"; onTapped: garage.massage("driver") }
-            Tile { width: grid.w; height: grid.h; visible: garage.has.massage && garage.has.seats !== "driver"; icon: "seat_right"; text: "Massage"; value: "passenger"; onTapped: garage.massage("passenger") }
+            Tile { width: grid.w; height: grid.h; visible: garage.has.massage && garage.has.seats !== "passenger"; icon: "seat_left"; text: "Massage"; value: garage.opening === "driver" ? "opening\u2026" : "driver"; onTapped: garage.massage("driver") }
+            Tile { width: grid.w; height: grid.h; visible: garage.has.massage && garage.has.seats !== "driver"; icon: "seat_right"; text: "Massage"; value: garage.opening === "passenger" ? "opening\u2026" : "passenger"; onTapped: garage.massage("passenger") }
             Tile { width: grid.w; height: grid.h; icon: "garage"; text: "About"; onTapped: garage.open("About") }
             Tile { width: grid.w; height: grid.h; visible: garage.part("settings"); icon: "settings"; text: "Settings"; onTapped: garage.open("Settings") }
             Tile { width: grid.w; height: grid.h; visible: garage.part("sport"); icon: "sport"; text: "Sport"; onTapped: garage.open("Sport") }
@@ -242,6 +250,13 @@ Item {
             text: "The rest of Garage works. Installing Garage again brings the page back."
             buttons: ["Close"]
             onChosen: garage.fault = ""
+        }
+        Sheet {
+            visible: garage.unopened !== "" && garage.fault === ""
+            title: "The massage screen did not open"
+            text: garage.unopened
+            buttons: ["Close"]
+            onChosen: garage.unopened = ""
         }
     }
 

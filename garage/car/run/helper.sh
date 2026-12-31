@@ -6,6 +6,7 @@
 #                                  paper add KIND FIRST LAST KM0 KM1 NAME | paper set ID FIRST LAST KM0 KM1 NAME | paper del ID | paper seen ID STEP STEP
 #                                  mod NN on|off | adjust NN KEY=VALUE ... | before NN            the mods of nac_unchained
 #                                  keep | undo                                                    the question after the restart
+#                                  massage driver|passenger                                       opens the car's own massage screen of that seat (garage-seat)
 #   marks LIST ... | apply         the old state back: first the marks and the settings (garage.sh start), then the mods' own scripts
 #                                  (guard, when the NAC has started). LIST: changing (cut off in the middle), pending (made, waiting for
 #                                  a restart), asking (the page asked "keep it?", and nobody said yes)
@@ -488,6 +489,19 @@ marks() {                                       # LIST ...: the newest first, so
     done
 }
 
+massage() {                                     # driver|passenger: the car's own massage screen, which looks itself whether this seat has it. It starts no massage
+    case $# in 1) ;; *) refuse "Which seat?" ;; esac
+    case $1 in driver|passenger) ;; *) refuse "Which seat?" ;; esac
+    [ -x "$G/bin/garage-seat" ] || refuse "A part of Garage is missing. Installing Garage again brings it back."
+    lim 12 "$G/bin/garage-seat" "$1" >/dev/null 2>&1
+    case $? in
+        0) answer 1 "Passed on." ;;
+        1) refuse "The massage program did not take it. Just after the NAC starts it is not ready yet: try again in a minute." ;;
+        3) refuse "The NAC's screen manager was not there. Try again in a minute." ;;
+        *) refuse "The connection to the NAC's screen manager broke off. Try again." ;;
+    esac
+}
+
 case $1 in
     request)
         line=$2
@@ -503,7 +517,7 @@ case $1 in
         [ "$x" = end ] || refuse "Not understood."
         set -- $words
         case $what in
-            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper) $what "$@" ;;
+            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage) $what "$@" ;;
             keep) rm -f "$S/asking" "$T/ask"; flush "$S"; say "change kept"; answer 1 "Kept." ;;
             told) rm -f "$S/news"; flush "$S"; answer 1 "Told." ;;          # the start page has shown what is in it
             *) refuse "Not understood." ;;
