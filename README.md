@@ -442,7 +442,7 @@ In the folder `garage`. `try`, `install`, `back` and `uninstall` say what they w
 | `.\garage.cmd 508 settings` | sends `508\garage.conf` |
 | `.\garage.cmd 508 design` | the designs on this PC and on the NAC. `design add NAME` or `design remove NAME` changes them |
 | `.\garage.cmd 508 data` | copies your drives and papers to `508\garage-data` |
-| `.\garage.cmd 508 coding` | asks the NAC once how the car is coded: some 420 settings of the equipment, such as massage and a motor at the rear, and saves the list in `508\garage-data\coding`. The program for it can only read, runs in the NAC's memory and is taken away again. The VIN, serial numbers and keys are not asked for. Not yet tried in a car |
+| `.\garage.cmd 508 coding` | asks the NAC once how the car is coded: some 420 settings of the equipment, such as massage and a motor at the rear, and saves the list in `508\garage-data\coding`: a text to read, in groups such as climate, hybrid and parking as the firmware sorts them, and the same for programs. What Garage knows the meaning of it shows at once; the rest has Peugeot's own short names and bare numbers. The program for it can only read, runs in the NAC's memory and is taken away again. The VIN, serial numbers and keys are not asked for. Not yet tried in a car |
 | `.\garage.cmd 508 snapshot` | asks the NAC once for everything the car has told it (565 signals; for firmware 44.07.33.32 and 44.06.44.22) and saves the list in `508\garage-data\snapshots`. Nothing is installed or set. The VIN is left out, the mileage is not. Not yet tried in a car |
 | `.\garage.cmd 508 data back` | puts those that are only on the PC on the NAC again |
 | `.\garage.cmd 508 back` | the version before this one again, with all drives |

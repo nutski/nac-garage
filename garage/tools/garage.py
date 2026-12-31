@@ -770,7 +770,6 @@ def snapshot(car, *_):
 
 
 CODING_AT = '/tmp/garage-coding'
-FEATURES = {'brand': 'Brand', 'carline': 'Carline', 'energy': 'Drive', 'massage': 'Massage in the front seats', 'rear': 'Electric motor at the rear'}
 ON_OFF = {0: 'off', 1: 'on'}
 
 
@@ -783,6 +782,23 @@ def kept_coding(car):
             return {}
         return {k: ON_OFF[by[key]] for k, key in which_car.EXTRA.items() if by.get(key) in (0, 1)}
     return {}
+
+
+def in_groups(rows, all_of_them):
+    """the settings under the headings of coding.csv, as lines of text; not all_of_them: only those with a plain name"""
+    table = [x.split(';') for x in (HERE/'coding.csv').read_text(encoding='utf-8').splitlines() if x[:1] != '#'][1:]
+    by, lines, group = {r['name']: r for r in rows}, [], None
+    table += [[n, 'Others', n, '', ''] for n in by if n not in {x[0] for x in table}]
+    for name, heading, label, values, plain in table:
+        r = by.get(name)
+        if not r or not (all_of_them or plain):
+            continue
+        if heading != group:
+            group = heading
+            lines += ['', heading]
+        words, v = values.split('|') if values else [], r['value']
+        lines.append(f"  {label}: "+(words[v] if v is not None and v < len(words) else str(v) if v is not None else r['said'] if ' ' in r['said'] or not re.fullmatch('[0-9a-f]{4}', r['said']) else '0x'+r['said']))
+    return lines
 
 
 def coding(car, *_):
@@ -821,14 +837,13 @@ def coding(car, *_):
     f.write_text(json.dumps({'format': 'garage coding 1', 'taken': f'{now:%Y-%m-%d %H:%M}'})[:-1]+', "settings": [\n'+',\n'.join(json.dumps(r) for r in rows)+'\n]}\n', encoding='utf-8', newline='\n')
     by = {r['name']: r for r in rows}
     values = {k: by.get(key, {}).get('value') for k, key in which_car.STORED.items()}
-    print()
-    for k, words in FEATURES.items():
-        v = values[k]
-        print(f'  {words}: '+('not said' if v is None else {0: 'no', 1: 'yes'}.get(v, f'{v} (Garage does not know what that means)') if k in which_car.EXTRA else str(v)))
+    whole_list = f.with_suffix('.txt')
+    whole_list.write_text(f'How the {NAMES.get(car, car)} is coded, {now:%Y-%m-%d %H:%M}\nA bare number: Garage does not know what it means. Names in capitals are Peugeot\'s own, mostly French.\n'+'\n'.join(in_groups(rows, True))+'\n', encoding='utf-8', newline='\n')
+    print('\n'.join('  '+x if x else '' for x in in_groups(rows, False))+'\n')
     if None not in (values['brand'], values['carline'], values['energy']):
         found = which_car.car_of(values)
         print(f"  The car: {found['brand']} {found['model']}, {found['kind']}" if found['model'] else '  Garage does not know the car with these three numbers.')
-    print(f"\n{len(rows)} settings asked for, {sum('said' not in r or r['said'] not in ('nothing stored', 'refused', 'too long') for r in rows)} have a value.\nSaved: {f}\nThe VIN, serial numbers and keys are not asked for.")
+    print(f"\n{len(rows)} settings asked for, {sum('said' not in r or r['said'] not in ('nothing stored', 'refused', 'too long') for r in rows)} have a value.\nTo read: {whole_list}\nFor programs: {f}\nThe VIN, serial numbers and keys are not asked for.")
     before = [setting(car, k+'_coded') for k in which_car.EXTRA]
     set_seats(car, ON_OFF.get(values['massage']))
     set_rear(car, ON_OFF.get(values['rear']))

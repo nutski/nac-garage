@@ -593,7 +593,7 @@ def part_coding(nac):
 echo "$*" >'{(nac.stub/"asked").as_posix()}'
 for x; do case $x in 88a0) echo "$x 00" ;; 88b2) echo "$x 1d" ;; 889a) echo "$x 04" ;; ca81) echo "$x MASSAGE" ;; 0002) echo "$x 1234" ;; 0003) echo "$x -" ;; 0004) echo "$x ?" ;; 0005) echo "$x long" ;; *) echo "$x 01" ;; esac; done; echo "end $#"
 """
-    kept = lambda: sorted(folder.glob('*')) if folder.exists() else []       # noqa: E731
+    kept = lambda: sorted(folder.glob('*.json')) if folder.exists() else []       # noqa: E731
     line = lambda name: next((x for x in conf.read_text(encoding='utf-8').splitlines() if x.startswith(name+'=')), None) if conf.exists() else None       # noqa: E731
     asked = lambda: nac.text(nac.stub/'asked')                 # noqa: E731
     reader.write_text(good.replace('MASSAGE', '01'), newline='\n')
@@ -620,6 +620,13 @@ for x; do case $x in 88a0) echo "$x 00" ;; 88b2) echo "$x 1d" ;; 889a) echo "$x 
     by = {r['name']: r for r in json.loads(kept()[0].read_text(encoding='utf-8'))['settings']}
     ok('coding: what is kept', ([by[k]['value'] for k in (W.SEATS, W.KEYS['carline'], 'ERG_TWO', 'ERG_NONE')], [by[k].get('said') for k in ('ERG_TWO', 'ERG_NONE', 'ERG_NO', 'ERG_LONG')]), ([0, 29, None, None], ['1234', 'nothing stored', 'refused', 'too long']))
     ok('coding: Garage goes by it. The motor of the 508 is known by its name', (line('massage_coded'), line('rear_coded'), 'settings sends it' in said), ('massage_coded=off', 'rear_coded=', True))
+    table = [x.split(';') for x in (APP/'tools/coding.csv').read_text(encoding='utf-8').splitlines() if x[:1] != '#'][1:]
+    ok('coding.csv: whole, each setting once, each group in one piece', ({len(x) for x in table}, len({x[0] for x in table}), len([1 for a, b in zip(table, table[1:]) if a[1] != b[1]])+1), ({5}, len(table), len({x[1] for x in table})))
+    ok('coding.csv: has the settings that Garage goes by', set(W.STORED.values())-{x[0] for x in table if x[4] == '1'}, set())
+    text = kept()[0].with_suffix('.txt').read_text(encoding='utf-8')
+    has('coding: the list to read', text, 'How the 508 Hybrid is coded', '\n\nThe car and general\n  Brand: Peugeot\n  Carline: 29\n  What drives the car: hybrid\n', '\n  Massage in the front seats: no\n',
+        '\n\nOthers\n', '\n  ERG_TWO: 0x1234\n', '\n  ERG_NONE: nothing stored\n', '\n  ERG_NO: refused\n', '\n  ERG_LONG: too long\n')
+    ok('coding: only what is known is shown at once', ('What drives the car: hybrid' in said, 'ERG_' in said, 'To read: ' in said), (True, False, True))
     code, said = nac.say('coding')
     ok('coding, once more: nothing new to say', (code, 'settings sends it' in said, line('massage_coded')), (0, False, 'massage_coded=off'))
     code, said = nac.say('try')
