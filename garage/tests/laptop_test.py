@@ -179,6 +179,34 @@ with tempfile.TemporaryDirectory() as folder:
     ok('... and nothing was written', sorted(f.as_posix() for f in new.rglob('*') if f.name != 'sent.log') == [f for f in before if not f.endswith('sent.log')], True)
     ok('"auto" is no name for a car', (run(new, 'auto', 'new', 'petrol')[0], (new/'auto').exists()), (2, False))
 
+    # ---- before an install the coding is compared with the car that was chosen
+    chk = ws/'check'
+    chk.mkdir()
+    for name, kind in (('mine', 'hybrid'), ('old', 'petrol')):
+        run(chk, name, 'new', kind)
+    for name in ('508', '508-pse', 'e2008', 'mine', 'old'):
+        (chk/name/'backup').mkdir(parents=True)
+        (chk/name/'backup/nac-backup-1.tar').write_bytes(packed({}, b'02:00:00:12:34:56\0', ''))
+
+    def check(name, what, coding, code='0'):
+        (ws/'sent.tar').write_bytes(packed({'a/cached.itz': settings(*coding)} if coding else {}, b'02:00:00:12:34:56\0'))
+        code, said, sent = run(chk, name, what, GARAGE_TEST_SSH=str(ws/'fake.py'), FAKE_FILE=str(ws/'sent.tar'), FAKE_CODE=code)
+        return said, int('Nothing was done.' not in said and 'NOT THE NAC' not in said)      # these backups have no pages: past the check it stops there
+    fits, other, silent, unknown = 'The coding fits', 'THE CODING DOES NOT FIT', 'does not say clearly', 'does not know the car'
+    for name, coding, words, goes in (('508', (0, 29, 4), fits, 1), ('508', (0, 28, 4), fits, 1), ('508', (0, 34, 4), other, 0), ('508-pse', (0, 35, 4), fits, 1), ('508-pse', (0, 24, 7), other, 0), ('e2008', (0, 25, 7), other, 0),
+                                      ('mine', (0, 26, 4), fits, 1), ('mine', (0, 6, 3), other, 0), ('mine', (0, 26, 6), other, 0), ('old', (0, 0, 0), unknown, 1), ('508', (2, 10, 4), other, 0), ('508', (0, 50, 4), unknown, 1),
+                                      ('508', (0, 24, None), silent, 1), ('508', None, silent, 1)):
+        for what in ('install', 'try'):
+            said, went = check(name, what, coding)
+            ok(f'{what} {name} on coding {coding}', (words in said, went, 'Traceback' in said), (True, goes, False))
+    ok('the pictures are chosen by themselves', [line(n, chk)[-1] for n in ('508', '508-pse', 'mine', 'old')], ['carline=30', 'carline=36', 'carline=27', 'carline='])
+    f = chk/'508/garage.conf'
+    f.write_text(f.read_text(encoding='utf-8').replace('\ncarline=30\n', '\ncarline=12\n'), encoding='utf-8')
+    check('508', 'install', (0, 29, 4))
+    ok('... but not over the owner\'s own', line('508', chk)[-1], 'carline=12')
+    ok('the wrong NAC is still the wrong NAC', ('THIS IS NOT THE NAC' in check('508', 'install', (0, 29, 4), '71')[0], check('508', 'install', (0, 29, 4), '71')[1]), (True, 0))
+    ok('an installed Garage by the owner\'s own name for a known car is found again', (auto({'a/cached.itz': settings(0, 34, 4)}, b'02:00:00:12:34:22\0')[1].count('Its name here: ours')), 1)
+
     # ---- the recovery
     for words, reached in ((('rescue',), ('rescue.sh acted; sh /opt/garage-rescue/rescue.sh status',)), (('rescue', 'watch'), ('rescue.sh mode watch',)), (('rescue', 'ON'), ('rescue.sh mode on',)),
                            (('rescue', 'test', '3'), ('rescue.sh test 3',)), (('rescue', 'reset'), ('rescue.sh reset',))):

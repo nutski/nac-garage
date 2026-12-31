@@ -274,11 +274,16 @@ def stock_pages(car, make_pages):
     return old, anchor
 
 
+def knows(car, name):
+    """an old version, and a car that it does not know yet"""
+    if name and car not in OWN and [int(x) for x in name.split('.') if x.isdigit()] < [2, 3]:
+        stop(f'Garage {name} is from before 2.3, and those versions only know the 508 Hybrid and the e-2008. Nothing was done.')
+
+
 def package(car, name=None):
     """Everything that goes to the NAC, as a tar archive with a list of checksums in it."""
     files = {}
-    if name and car not in OWN and [int(x) for x in name.split('.') if x.isdigit()] < [2, 3]:
-        stop(f'Garage {name} is from before 2.3, and those versions only know the 508 Hybrid and the e-2008. Nothing was done.')
+    knows(car, name)
     base, make_pages = version_folder(name)
     for folder in FOLDERS:
         for f in sorted((base/'car'/folder).iterdir()):
@@ -359,9 +364,34 @@ def not_both(car):
 INSTALL = 'sh /tmp/garage-new/installer.sh install /tmp/garage-new; c=$?; rm -rf /tmp/garage-new; '
 
 
+def same_car(car):
+    """Before Garage goes to the NAC: does its own coding say the same car? It asks if not. A coding that says nothing stops nobody: then the owner's word counts, as before."""
+    code, out = ssh(car, right_nac(car)+which_car.ASK)
+    if code == 71:
+        told(car, code, b'')
+    numbers = which_car.coded(out)[0] if not code else None
+    if numbers is None:
+        return print(f'\nThis NAC does not say clearly which car it is in. Your choice counts: {car}.')
+    found, kind = which_car.car_of(numbers), DRIVE.get(car) or setting(car, 'powertrain')
+    coded = f"{found['brand']} {found['model'] or 'with carline '+str(numbers['carline'])}, {found['kind'] or 'a drive that Garage does not know'}".strip()
+    if found['kind'] != kind or car in DRIVE and (found['brand'] != 'Peugeot' or found['name'] not in ('', car)):       # a name of the owner's own says only what drives the car
+        words = f'THE CODING DOES NOT FIT. This NAC is coded as: {coded}. You have chosen: {NAMES.get(car, car)}, {kind}.\nWith the wrong car Garage may show wrong numbers.'
+        if '--yes' in sys.argv:                                  # said before anybody could know of this
+            stop(f'{words}\nNothing was done. If your choice is right, do it again without --yes and say so.')
+        return ask(f'{words} Go on with your choice?')
+    if not found['name']:
+        return print(f'\nGarage does not know the car with this coding ({coded}). Your choice counts: {car}.')
+    print(f'\nThe coding fits: {coded}.')
+    if found['pictures'] and not setting(car, 'carline'):        # one that the owner has written stays
+        set_line(settings_file(car), 'carline', found['pictures'])
+        print(f'Its own pictures are chosen in {WS/car/"garage.conf"} (carline={found["pictures"]}).')
+
+
 # ---- the commands ----
 def try_(car, name=None):
+    knows(car, name)
     fresh_backup(car)
+    same_car(car)
     data, version = package(car, name)
     ask(f'This shows Garage {version} on the {car} out of the NAC\'s memory. Two programs of the NAC restart (Applications and i-Cockpit\n'
         'Amplify): the screen may go back to its start page for some seconds. Nothing is kept: a restart of the NAC takes all of it away.\n'
@@ -376,7 +406,9 @@ def try_(car, name=None):
 
 
 def install(car, name=None):
+    knows(car, name)
     fresh_backup(car)
+    same_car(car)
     data, version = package(car, name)
     ask(f'This keeps Garage {version} in /opt/garage on the NAC of the {car} and adds its start units. The next start of the NAC is a\n'
         'trial start: Garage is there once. The start after that is without it, until you say: .\\garage.cmd '+car+' on'
@@ -732,7 +764,7 @@ def auto():
         stop(f"Garage does not know the car with this coding{' ('+found['brand']+', '+found['kind']+')' if found['brand'] and found['kind'] else ''}. Nothing was changed.\n{by_hand}")
     name, kind = found['name'], found['kind']
     there = folder_of(mark) if mark.strip(b'0:\0\r\n ') else {}
-    own = [c for c, same in there.items() if same and c not in DRIVE and setting(c, 'powertrain') == kind] if name not in DRIVE else []
+    own = [c for c, same in there.items() if same and c not in DRIVE and setting(c, 'powertrain') == kind] if not there.get(name) else []
     if own:                                                      # the owner has given it a name already
         name = own[0]
     elif name not in DRIVE:                                      # a name that stands for another car stays with that one

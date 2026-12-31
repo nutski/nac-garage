@@ -65,7 +65,7 @@ With 2.2 in the parked car, the head unit answered the question for the last kno
 
 The **508 PSE** has been a car of its own since 2.6, the **508 1.5 diesel** since 2.7: in the installer's window pick *Peugeot 508 PSE* or *Peugeot 508 1.5 diesel*, in commands write `508-pse` or `508-diesel`.
 
-**The car's screen can say it.** In the installer's window press **Find my car**, in commands write `.\garage.cmd auto`. It reads the NAC's own coding (zone 2108: brand, carline and what drives the car; not the VIN), then chooses the car or makes its folder, with the number of its own pictures. It only reads. It knows the 508, 208, 2008, 3008 and 5008 with NAC Wave 4, and some cars of Citroën, DS and Opel. If the coding is missing or not in the list, it says so and you choose yourself. Which battery and motor a hybrid or electric car has is not in the coding: `like=` stays yours to write. **Not tried in a car yet:** please check that it names the right one.
+**The car's screen says it by itself.** When the installer's window opens on the car's Wi-Fi, it finds the car and asks you whether that is right. **Find my car** does it again, in commands it is `.\garage.cmd auto`. It reads the NAC's own coding (zone 2108: brand, carline and what drives the car; not the VIN), then chooses the car or makes its folder, with the number of its own pictures. It only reads. It knows the 508, 208, 2008, 3008 and 5008 with NAC Wave 4, and some cars of Citroën, DS and Opel. If the coding is missing or not in the list, it says so and you choose yourself. Which battery and motor a hybrid or electric car has is not in the coding: `like=` stays yours to write. `try` and `install` compare the coding with the car you have chosen and ask first if it says another one (with `--yes` they stop); they also choose the car's own pictures. **Not tried in a car yet:** please check that it names the right one.
 
 Since 2.3 the installer takes **any car with NAC Wave 4 and firmware 44.07.33.32 or 44.06.44.22**. You choose a name for your car and say once what drives it:
 
@@ -323,7 +323,7 @@ More about it: [vp2-camera/README.md](vp2-camera/README.md).
 
 ### Step 5: Garage
 
-**With buttons.** Double-click **`Garage Installer.cmd`** in the folder `garage`. It asks which car (**Find my car** reads it from the car's screen), connects, makes the backup of step 2 if there is no fresh one, installs, tells you when to restart, and asks at the end whether to keep it.
+**With buttons.** Double-click **`Garage Installer.cmd`** in the folder `garage`. It connects, finds out which car it is (or lets you choose), makes the backup of step 2 if there is no fresh one, installs, tells you when to restart, and asks at the end whether to keep it.
 
 ![The installer, from choosing the car to the finished installation](pictures/garage-installer.gif)
 

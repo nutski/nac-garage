@@ -116,12 +116,13 @@ def main():
             w.root.update(); w.root.update_idletasks(); ok(f'{name}: nothing is cut off', fits() and (name[:2] != '1-' or all(c.winfo_height() >= c.winfo_reqheight() for c in widgets(w.foot)))); picture(w, name)
         where = lambda: (w.page, ''.join(w.marks.values()))
         broken = top/'fake.py'; whole = broken.read_text(encoding='utf-8')
+        ok('it looks for the car by itself', bool(w.job)); wait(); has('... and says so if the coding is not there', said(), 'does not say clearly', 'Please choose it yourself'); ok('... nothing is chosen then', (w.car, w.page), ('', 'car'))
 
         if PART == 'a':
             older = nac.ws/'older/garage.conf'; older.parent.mkdir(); older.write_text('car=older\npowertrain=petrol\nsport=on\n', encoding='utf-8')
             ok('an older settings file: a switch it does not have is as in the template', [W.parts_of('older')[k] for k in ('sport', 'settings', 'papers', 'break')], [True, True, True, False]); shutil.rmtree(older.parent)
             # ---- the car
-            shot('1-car'); ok('at first: which car?', where(), ('car', '1234567')); has('the three that Garage knows', said(), 'Peugeot 508 Hybrid \u00b7 225 hp', 'Peugeot 508 PSE \u00b7 360 hp', 'Peugeot e-2008', 'Another car')
+            shot('1-car'); ok('without an answer: which car?', where(), ('car', '1\u271334567')); has('the three that Garage knows', said(), 'Peugeot 508 Hybrid \u00b7 225 hp', 'Peugeot 508 PSE \u00b7 360 hp', 'Peugeot e-2008', 'Another car')
             # ---- the car's screen says which car it is: the same command, really run by a shell
             db = nac.r/'Data/mnt-wt/shared/public/cached.itz'; db.parent.mkdir(parents=True)
             def coding(*numbers):
@@ -129,10 +130,18 @@ def main():
                 c.executemany('INSERT INTO LocalDB VALUES (?, 1, ?)', [('/node/'+W.G.which_car.KEYS[k], bytes([n])) for k, n in zip(('brand', 'carline', 'energy'), numbers)]); c.commit(); c.close()
             press('Find my car'); has('no coding there', said(), 'does not say clearly', 'Please choose it yourself'); ok('... still which car, nothing was made', (w.page, w.car, list(nac.ws.iterdir())), ('car', '', [])); shot('1-not-found')
             coding(0, 0, 0); press('Find my car'); has('a car it does not know', said(), 'Garage does not know the car', 'Please choose it yourself'); ok('... nothing was made', list(nac.ws.iterdir()), [])
-            coding(0, 26, 4); press('Find my car'); has('another car', said(), 'This is a Peugeot 3008, hybrid.', '(like=)'); ok('... it is chosen, next: the backup', (w.car, w.page, bool(w.nac)), ('3008-hybrid', 'backup', True)); shot('1-found-other')
-            coding(0, 34, 4); w.go('car'); press('Find my car'); has('the PSE', said(), 'This is a Peugeot 508 PSE, hybrid.', 'Not yours?'); ok('... its pictures', (w.car, w.page, 'carline=35' in (nac.ws/'508-pse/garage.conf').read_text(encoding='utf-8').splitlines()), ('508-pse', 'backup', True)); shot('1-found')
+            coding(0, 26, 4); press('Find my car'); has('another car', said(), 'This is a Peugeot 3008, hybrid.', '(like=)', 'Is that your car?'); shot('1-found-other'); press('No, I choose it'); ok('NO: nothing is chosen', (w.car, w.page), ('', 'car')); press('Find my car'); press('Yes, that is my car'); ok('yes: next is the backup', (w.car, w.page, bool(w.nac)), ('3008-hybrid', 'backup', True))
+            coding(0, 34, 4); w.go('car'); press('Find my car'); has('the PSE', said(), 'This is a Peugeot 508 PSE, hybrid.'); shot('1-found'); press('Yes, that is my car'); ok('... its pictures', (w.car, w.page, 'carline=35' in (nac.ws/'508-pse/garage.conf').read_text(encoding='utf-8').splitlines()), ('508-pse', 'backup', True))
             real, W.find_nac, W.quiet = W.find_nac, lambda: None, lambda *a, **k: (1, '')
-            w.go('car'); press('Find my car'); has('not connected', said(), 'This laptop is not on the Wi-Fi'); ok('... the car from before stays', (w.car, w.page, w.finding), ('508-pse', 'car', False)); W.find_nac = real
+            w.go('car'); press('Find my car'); has('not connected', said(), 'This laptop is not on the Wi-Fi'); ok('... the car from before stays', (w.car, w.page, w.finding), ('508-pse', 'car', False))
+            v = W.Window(place='+20+20'); v.root.attributes('-alpha', 0); end = time.time()+20
+            while v.job and time.time() < end: v.root.update(); time.sleep(.02)
+            words = ' | '.join(str(c.cget('text')) for c in widgets(v.root) if c.winfo_class() == 'Label'); has('opened without the car', words, 'Not connected to the car yet'); ok('... no warning, and the list is there', (v.good, v.car, v.page), (True, '', 'car')); v.root.destroy(); W.find_nac = real
+            # ---- opened for a car that has its backup: straight to how it is
+            shutil.copytree(nac.ws/'508-pse', nac.ws/'keep'); subprocess.run(['cmd', '/c', str(top/'probe.cmd'), '508-pse', 'backup'], capture_output=True); w.car = ''; w.go('car'); press('Find my car'); ok('a car with a backup is not asked about again', (w.car, w.page, bool(w.state)), ('508-pse', 'settings', True))
+            # ---- another car chosen than the coding says: asked before an install
+            subprocess.run(['cmd', '/c', str(top/'probe.cmd'), 'e2008', 'backup'], capture_output=True); w.car = 'e2008'; w.state = w.form = None; w.go('install'); press('Install'); has('THE WRONG CAR IS NOTICED', said(), 'THE CODING DOES NOT FIT', 'Peugeot 508 PSE, hybrid', 'e-2008, electric', 'Go on with your choice?'); shot('1-other-car'); press('No'); ok('no: nothing was installed', (nac.g.exists(), nac.units(), w.page), (False, 0, 'install')); has('... and said', said(), 'Nothing was done.')
+            press('Install'); press('Yes, go on'); has('yes: then the usual question', said(), 'This keeps Garage'); press('No'); ok('... and still nothing', nac.g.exists(), False)
             shutil.rmtree(nac.ws); nac.ws.mkdir(); shutil.rmtree(db.parent.parent); w.nac = w.state = w.form = None; w.car = ''; w.go('car')
             w.car = 'e2008'; w.another(); w.name.set('508'); press('Go on'); ok('a name that is refused: THE CAR FROM BEFORE STAYS', (w.car, w.page, (nac.ws/'508').exists()), ('e2008', 'car', False)); w.choose(''); w.go('car')
             press('Another car \u2026'); shot('2-new'); w.name.set('My car!'); press('Go on'); has('a name that is no name', said(), 'Only small letters'); ok('nothing was made', list(nac.ws.iterdir()), [])

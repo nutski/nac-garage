@@ -2,7 +2,7 @@
 
 It does nothing by itself: each button runs one command of garage.py (or the backup of the probe kit), the same ones as in the README, and passes on
 their questions word for word. Without a click on "Yes" nothing is changed. Everything that decides whether something may be done stays in garage.py.
-One step after the other: car, connection, backup, install, restart, keep it.
+When it opens it asks the car's screen which car it is in; that only reads. One step after the other: car, connection, backup, install, restart, keep it.
 """
 import codecs
 import concurrent.futures
@@ -262,7 +262,7 @@ class Window:
         self.root.resizable(False, False)
         self.root.protocol('WM_DELETE_WINDOW', self.close)
         self.new = (G.APP/'VERSION').read_text(encoding='utf-8').strip()
-        self.finding = False                                      # "Find my car" was pressed: once connected, the car's screen is asked
+        self.finding = self.by_itself = False                     # once connected, the car's screen is asked which car it is in; by_itself: nobody has pressed "Find my car"
         self.car, self.nac, self.state, self.page, self.aim = car, None, None, '', ''      # aim: an older version that was gone back to on purpose
         self.job, self.then, self.said, self.note, self.good, self.events, self.closing = None, None, '', '', True, queue.Queue(), False
         self.form, self.side_of_settings = None, 'pages'
@@ -278,6 +278,8 @@ class Window:
             pass
         self.root.after(50, self.look)
         self.go('car')
+        if not car:
+            self.find(by_itself=True)
 
     def px(self, n):
         return round(n*self.u)
@@ -403,10 +405,10 @@ class Window:
             words += f' \u00b7 {MOTORS[name]}' if name in MOTORS else ''
             self.button(self.body, words, lambda n=name: self.choose(n), big=False, pady=(0, self.px(6))).configure(font=self.font(20), width=44, anchor='w', pady=self.px(4), bg=BLUE if name == self.car else CARD)
 
-    def find(self):
+    def find(self, by_itself=False):
         """the car's screen says which car it is (garage.cmd auto); connects first"""
         if self.may():
-            self.finding = True
+            self.finding, self.by_itself = True, by_itself
             self.connect()
 
     def ask_car(self):
@@ -415,16 +417,25 @@ class Window:
             if code or not name:
                 self.nac = None if 'NO CONNECTION' in text else self.nac
                 return self.go('car', reason(text), False)
-            if name[1] != self.car:
-                self.state = self.form = None
-                self.aim = ''
-            self.car = name[1]
-            is_ = re.search(r'^(This is a .*)$', text, re.M)[1]
-            if G.backups(self.car):
-                return self.status()
-            more = ' If its battery and motor are those of the 508 or the e-2008, write that into its garage.conf (like=).' if 'write like=' in text else ''
-            self.go('backup', f'{is_}{more} Not yours? Go back to the first step and choose it yourself.')
+            self.it = name[1], re.search(r'^(This is a .*)$', text, re.M)[1], 'write like=' in text
+            self.is_mine() if G.backups(name[1]) else self.go('found')          # with a backup the owner has said so before
         self.command([], 'Asking the car\'s screen which car it is in', then, line=self.python_line('auto'))
+
+    def page_found(self):
+        name, words, like = self.it
+        self.title(words, 'So says the coding of the car\'s screen. Is that your car?')
+        if like:
+            self.text(self.body, 'The coding does not say which battery and motor it has. If they are those of the 508 or the e-2008, write that into its garage.conf (like=).', 16, DIM)
+        f = self.row()
+        self.button(f, 'Yes, that is my car', self.is_mine, side='left')
+        self.button(f, 'No, I choose it', lambda: self.go('car'), big=False, side='left')
+
+    def is_mine(self):
+        if self.it[0] != self.car:
+            self.state = self.form = None
+            self.aim = ''
+        self.car = self.it[0]
+        self.status() if G.backups(self.car) else self.go('backup', 'Connected.')
 
     def choose(self, car):
         if not self.may():
@@ -518,10 +529,13 @@ class Window:
 
     def found(self, nac, wrong, page):
         self.job, self.nac = None, nac
-        finding, self.finding = self.finding, False
+        finding, self.finding = self.finding or not self.car, False
         if finding:
             self.state = None
-            return self.ask_car() if nac else self.go('car', wrong, False)
+            by_itself, self.by_itself = self.by_itself, False
+            if nac:
+                return self.ask_car()
+            return self.go('car', 'Not connected to the car yet. Once this laptop is on its Wi-Fi, \u201cFind my car\u201d chooses for you.' if by_itself else wrong.replace('press Connect again', 'press \u201cFind my car\u201d again'), by_itself)
         if not nac:
             self.state = None
             return self.go('connect', wrong, False)
