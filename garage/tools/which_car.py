@@ -8,12 +8,13 @@ cars that Garage knew before: 508 Hybrid (29), 508 PSE (34) and e-2008 (24); the
 
 The settings are SQLite files (*.itz) below /Data/mnt-wt: table LocalDB, ResourceID "/node/ERG_...", Data. They are only copied and read here on the PC.
 The files of a 508 PSE (44.06.44.22, 31 December 2026) have shown: the three numbers, massage and the rear motor are NOT in them. Those are in the NAC's
-"secure" store, which is no file. In default-data.itz they stand too, but as what the maker has put there, nearly all 0: that is no coding of any car, and
+"secure" store, which is no file: "garage.cmd CAR coding" asks for it there (STORED below, reader/coding.c). In default-data.itz they stand too, but as what the maker has put there, nearly all 0: that is no coding of any car, and
 is never read here. What the files do have is the finished name, kept for CarPlay: "Peugeot R83 PHEV Perfo". So the car is known by that name (NAMED).
 It does not say petrol or diesel, nor what the car is equipped with. Three numbers in a file that the NAC itself has written still count, if there are any.
 Not found, not clear, or a car that is not in the list -> nothing is guessed, and the owner says it, as before.
 """
 import io
+import re
 import sqlite3
 import tarfile
 import tempfile
@@ -49,6 +50,44 @@ WEIGHT = {('508 PSE', 'hybrid'): 1940, ('508 PSE SW', 'hybrid'): 1965, ('3008', 
           ('DS 3', 'electric'): 1600, ('Corsa', 'electric'): 1530, ('Mokka', 'electric'): 1600, ('Grandland X', 'hybrid'): (None, 1865), ('Grandland', 'hybrid'): (None, 1865), ('Grandland GSe', 'hybrid'): 1875}
 # on the NAC: the address of its Wi-Fi (it tells one NAC from another), and only those settings files that name the car, the carline or one of EXTRA, without the maker's own values. 78: there is none
 ASK = f'''cd /Data/mnt-wt/ || exit 78; f=$(find . -name '*.itz' | while read -r x; do case $x in *default-data.itz|*resource-table-cfg.itz) continue ;; esac; ! grep -q -e {CALLED} -e {KEYS['carline']} -e {SEATS} -e {REAR} "$x" 2>/dev/null || echo "$x"; done); [ -n "$f" ] || exit 78; [ ! -e wifi/node/mac.txt ] || f="wifi/node/mac.txt $f"; tar -cf - $f'''
+
+# the settings that Peugeot's diagnostic tool codes, as the "secure" store has them. The NAC's own table says under which number each is kept; only these two programs' settings, and only
+# those of one or two bytes: the VIN, serial numbers and keys belong to others and are longer. 78: this NAC has no such table
+CODERS = ('ovip-core-ssw-diag-telecoding', 'ovip-sys-veh-drive-app')
+TABLES = f"cd /Data/mnt-wt/ || exit 78; f=; for x in {' '.join(c+'/resource-table-cfg.itz' for c in CODERS)}; do [ ! -f $x ] || f=\"$f $x\"; done; [ -n \"$f\" ] || exit 78; tar -cf - $f"
+STORED = {**KEYS, **EXTRA}
+
+
+def numbers_of(tar):
+    """{the name of a setting: its number in the store, four hex digits} out of what TABLES has sent; {} if there is none"""
+    found, twice = {}, set()
+    try:
+        with tarfile.open(fileobj=io.BytesIO(tar)) as t, tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            for m in t:
+                if not m.isfile() or not m.name.endswith('resource-table-cfg.itz'):
+                    continue
+                f = Path(folder)/'table.db'
+                f.write_bytes(t.extractfile(m).read())
+                c = sqlite3.connect(f)
+                try:
+                    rows = c.execute('SELECT ResourceID, Data FROM LocalDB').fetchall()
+                except sqlite3.Error:
+                    rows = []
+                finally:
+                    c.close()
+                for name, row in rows:
+                    if not isinstance(name, str) or not isinstance(row, bytes) or len(row) != 212:
+                        continue
+                    size = int.from_bytes(row[16:20], 'little')
+                    owner, store, number = (row[a:a+64].split(b'\0')[0].decode('latin-1') for a in (20, 84, 148))
+                    name = name.removeprefix('/node/')
+                    if owner in CODERS and store == 'secure' and size in (1, 2) and re.fullmatch('0x[0-9A-Fa-f]{8}', number) and re.fullmatch(r'\w+', name):
+                        number = number[-4:].lower()
+                        if found.setdefault(name, number) != number:
+                            twice.add(name)
+    except (tarfile.TarError, OSError):
+        return {}
+    return {k: v for k, v in found.items() if k not in twice}
 
 
 def values_in(db):

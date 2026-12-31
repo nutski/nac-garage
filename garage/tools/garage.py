@@ -5,6 +5,7 @@ garage.cmd auto         - asks the connected NAC which car it is coded for, and 
   data              copies the kept drives to this PC                       (changes nothing)
   data back         puts drives that are only on this PC on the NAC again; what is on the NAC stays
   snapshot          asks for everything that the car has told the NAC, once, and keeps the list on this PC      (changes nothing)
+  coding            asks once how the car is coded (massage, motor at the rear, ...) and keeps the list on this PC     (changes nothing on the NAC)
   try               tile and pages out of the NAC's memory: gone after a restart of the NAC
   try-end           ends that at once
   install           keeps Garage in /opt/garage; the next start of the NAC is a trial start, the one after that is without it
@@ -251,13 +252,19 @@ def conf_to_send(car):
 
 def set_equipment(car, said):
     """what the NAC's coding says about the seats, the weight and the rear motor -> the car's garage.conf. Not said: what is there stays"""
+    kept = kept_coding(car)                                      # from "garage.cmd CAR coding", if it was ever asked
+    numbers, said = said, {**kept, **{k: v for k, v in said.items() if v != ''}}
     if said.get('called'):                                       # known by its name: that says nothing about the equipment. An "off" is from a Garage that took the maker's 0 for the coding
         for name in which_car.EXTRA:
             if not said.get(name) and setting(car, name+'_coded') == 'off':
                 set_line(settings_file(car), name+'_coded', '')
     set_seats(car, said.get('massage'))
-    set_weight(car, said)
-    coded = said.get('rear')
+    set_weight(car, said if numbers else {})                     # without the three numbers nobody knows the weight
+    set_rear(car, said.get('rear'))
+
+
+def set_rear(car, coded):
+    """an electric motor at the rear, of a hybrid whose name does not say it"""
     if coded and coded != setting(car, 'rear_coded') and may_rear(car):
         set_line(settings_file(car), 'rear_coded', coded)
         own, like = setting(car, 'rear'), setting(car, 'like')
@@ -762,6 +769,73 @@ def snapshot(car, *_):
     print(f'\n{len(rows)} signals asked for, {heard} have a value, {sum(bool(r["name"]) for r in rows)} have a name.\nSaved: {f}\nThe VIN is not in it, but the mileage is. In QML Manager: File, "Load car snapshot...".')
 
 
+CODING_AT = '/tmp/garage-coding'
+FEATURES = {'brand': 'Brand', 'carline': 'Carline', 'energy': 'Drive', 'massage': 'Massage in the front seats', 'rear': 'Electric motor at the rear'}
+ON_OFF = {0: 'off', 1: 'on'}
+
+
+def kept_coding(car):
+    """{'massage': 'on' or 'off', 'rear': ...} out of the newest list that "coding" has kept; what it does not say is not in it"""
+    for f in sorted((WS/car/'garage-data/coding').glob(f'{car}-*.json'), reverse=True)[:1]:
+        try:
+            by = {r['name']: r['value'] for r in json.loads(f.read_text(encoding='utf-8'))['settings']}
+        except (OSError, ValueError, KeyError, TypeError):
+            return {}
+        return {k: ON_OFF[by[key]] for k, key in which_car.EXTRA.items() if by.get(key) in (0, 1)}
+    return {}
+
+
+def coding(car, *_):
+    """How the car is coded, out of the NAC's "secure" store. garage-coding goes into the NAC's memory, asks once and is taken away again. It can only read."""
+    print('Asking the NAC how this car is coded. This takes some seconds.')
+    code, out = ssh(car, right_nac(car)+which_car.TABLES)
+    if code == 71:
+        told(car, code, b'')
+    ids = which_car.numbers_of(out) if not code else {}
+    if not any(k in ids for k in which_car.STORED.values()):
+        stop('This NAC does not say where it keeps its coding. Nothing was asked.')
+    names = sorted(ids)
+    code, out = ssh(car, right_nac(car)+f'd={CODING_AT}.$$; trap \'rm -rf "$d"\' EXIT; mkdir "$d" && cat >"$d/coding" && chmod 700 "$d/coding" || exit 74; "$d/coding" '
+                    +' '.join(dict.fromkeys(ids[n] for n in names)), (HERE/'garage-coding').read_bytes())
+    lines = out.decode('ascii', 'replace').splitlines()
+    if code == 74:
+        stop('The little program could not be written into the memory of the NAC. Nothing was changed.')
+    told(car, code, b'')
+    if code == 3:
+        stop('The service that keeps the coding does not run on this NAC. Nothing was asked.')
+    said = dict(x.split() for x in lines[:-1] if len(x.split()) == 2)
+    if code or not lines or lines[-1] != f'end {len(set(ids.values()))}' or set(said) != set(ids.values()):
+        stop('The NAC did not say everything. Nothing was kept. Please try again.')
+    rows = []
+    for n in names:
+        raw = said[ids[n]]
+        row = {'name': n, 'number': ids[n], 'value': int(raw, 16) if re.fullmatch('[0-9a-f]{2}', raw) else None}
+        if row['value'] is None:
+            row['said'] = {'-': 'nothing stored', '?': 'refused', 'long': 'too long'}.get(raw, raw)          # two bytes stay as they are
+        rows.append(row)
+    if all(r.get('said') in ('nothing stored', 'refused') for r in rows):
+        stop('The NAC keeps no coding for these settings. Nothing was kept.')
+    folder, now = WS/car/'garage-data/coding', datetime.datetime.now()
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder/f'{car}-{now:%Y%m%d-%H%M%S}.json'
+    f.write_text(json.dumps({'format': 'garage coding 1', 'taken': f'{now:%Y-%m-%d %H:%M}'})[:-1]+', "settings": [\n'+',\n'.join(json.dumps(r) for r in rows)+'\n]}\n', encoding='utf-8', newline='\n')
+    by = {r['name']: r for r in rows}
+    values = {k: by.get(key, {}).get('value') for k, key in which_car.STORED.items()}
+    print()
+    for k, words in FEATURES.items():
+        v = values[k]
+        print(f'  {words}: '+('not said' if v is None else {0: 'no', 1: 'yes'}.get(v, f'{v} (Garage does not know what that means)') if k in which_car.EXTRA else str(v)))
+    if None not in (values['brand'], values['carline'], values['energy']):
+        found = which_car.car_of(values)
+        print(f"  The car: {found['brand']} {found['model']}, {found['kind']}" if found['model'] else '  Garage does not know the car with these three numbers.')
+    print(f"\n{len(rows)} settings asked for, {sum('said' not in r or r['said'] not in ('nothing stored', 'refused', 'too long') for r in rows)} have a value.\nSaved: {f}\nThe VIN, serial numbers and keys are not asked for.")
+    before = [setting(car, k+'_coded') for k in which_car.EXTRA]
+    set_seats(car, ON_OFF.get(values['massage']))
+    set_rear(car, ON_OFF.get(values['rear']))
+    if before != [setting(car, k+'_coded') for k in which_car.EXTRA]:
+        print(f'If Garage is on the car already: .\\garage.cmd {car} settings sends it.')
+
+
 def whole(name, line):
     """Is this a line as the recorder writes it? A power cut may have left half a line, or one of zeros."""
     w, (least, begin, end) = line.split(';'), {'d': (22, 0, 10), 'm': (9, 1, 9), 'b': (4, 1, 3), 'c': (7, 0, 4)}.get(name[0], (5, 1, 4))       # drives, months, best, charges, prices
@@ -952,7 +1026,7 @@ def main():
     args = [a for a in sys.argv[1:] if a != '--yes']
     commands = {'status': lambda c, *a: simple(c, 'status'), 'on': lambda c, *a: simple(c, 'on'), 'once': lambda c, *a: simple(c, 'once'),
                 'off': lambda c, *a: simple(c, 'off', '"from the laptop"'), 'try': try_, 'try-end': lambda c, *a: try_end(c),
-                'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'snapshot': snapshot, 'new': new}
+                'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'snapshot': snapshot, 'coding': coding, 'new': new}
     if [a.lower() for a in args] == [AUTO]:
         auto()
         return 0

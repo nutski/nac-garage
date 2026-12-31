@@ -14,7 +14,8 @@ for what in ${*:-pc nac}; do
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o car/bin/garage-song reader/song.c
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o car/bin/garage-ask reader/ask.c
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o car/bin/garage-height reader/height.c
-             "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o tools/garage-look reader/look.c ;;      # not in car: it is not installed
+             "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o tools/garage-look reader/look.c            # these two are not in car: they are not installed
+             "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o tools/garage-coding reader/coding.c ;;
     esac
 done
 ls -la tests/garaged.exe tests/garage-song.exe tests/garage-ask.exe tests/garage-height.exe car/bin/* 2>/dev/null | awk '{print $5, $9}'

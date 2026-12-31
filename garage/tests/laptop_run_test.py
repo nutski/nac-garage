@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -570,6 +571,76 @@ k=0; for x; do a=${x%-*}; b=${x#*-}; while [ $a -le $b ]; do case $a in 344) ech
     ok('snapshot, 44.06.44.22: its own numbers, the same names', (code, there['3E0', 0, 8]['number'], there['3E0', 0, 8]['name'], there['260', 6, 1]['number']), (0, 729, 'Traction battery level', 560))
 
 
+def table_of(rows):
+    """a resource-table-cfg.itz: {setting: (owner, store, number, size)}"""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        c = sqlite3.connect(Path(folder)/'x')
+        c.execute('CREATE TABLE LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
+        for name, (owner, store, number, size) in rows.items():
+            c.execute('INSERT INTO LocalDB VALUES (?, 212, ?)', (name, b'\0\0\0\0\2'+bytes(11)+size.to_bytes(4, 'little')+b''.join(x.encode().ljust(64, b'\0') for x in (owner, store, number))))
+        c.commit()
+        c.close()
+        return (Path(folder)/'x').read_bytes()
+
+
+def part_coding(nac):
+    """how the car is coded: a script stands for garage-coding, which keeps what it was asked and says 01 to all but a few"""
+    sys.path.insert(0, str(APP/'tools'))
+    import which_car as W
+    nac.fresh()
+    reader, folder, conf, store = nac.top/'garage/tools/garage-coding', nac.ws/'508/garage-data/coding', nac.ws/'508/garage.conf', nac.r/'Data/mnt-wt'
+    good = f"""#!/bin/sh
+echo "$*" >'{(nac.stub/"asked").as_posix()}'
+for x; do case $x in 88a0) echo "$x 00" ;; 88b2) echo "$x 1d" ;; 889a) echo "$x 04" ;; ca81) echo "$x MASSAGE" ;; 0002) echo "$x 1234" ;; 0003) echo "$x -" ;; 0004) echo "$x ?" ;; 0005) echo "$x long" ;; *) echo "$x 01" ;; esac; done; echo "end $#"
+"""
+    kept = lambda: sorted(folder.glob('*')) if folder.exists() else []       # noqa: E731
+    line = lambda name: next((x for x in conf.read_text(encoding='utf-8').splitlines() if x.startswith(name+'=')), None) if conf.exists() else None       # noqa: E731
+    asked = lambda: nac.text(nac.stub/'asked')                 # noqa: E731
+    reader.write_text(good.replace('MASSAGE', '01'), newline='\n')
+    code, said = nac.say('coding')
+    ok('coding, a NAC without the tables', (code, 'Nothing was asked' in said, asked(), kept(), nac.left()), (1, True, None, [], []))
+    tele, drive = W.CODERS
+    rows = {W.KEYS['brand']: (tele, 'secure', '0x010088a0', 1), W.KEYS['energy']: (tele, 'secure', '0x0100889a', 1), W.SEATS: (tele, 'secure', '0x0100CA81', 1), W.REAR: (tele, 'secure', '0x0100e581', 1),
+            'ERG_TWO': (tele, 'secure', '0x01000002', 2), 'ERG_NONE': (tele, 'secure', '0x01000003', 1), 'ERG_NO': (tele, 'secure', '0x01000004', 1), 'ERG_LONG': (tele, 'secure', '0x01000005', 2),
+            'ERG_VIN': (tele, 'secure', '0x01000006', 17), 'ERG_KEY': ('keyprovider', 'secure', '0x01000007', 1), 'ERG_FILE': (tele, '', '', 1), 'ERG_EVIL': (tele, 'secure', '$(reboot)', 1), 'ERG; reboot': (tele, 'secure', '0x01000008', 1),
+            'ERG_TWICE': (tele, 'secure', '0x01000009', 1)}
+    for owner, more in ((tele, rows), (drive, {W.KEYS['carline']: (drive, 'secure', '0x010088b2', 1), 'ERG_TWICE': (drive, 'secure', '0x0100000a', 1)})):
+        (store/owner).mkdir()
+        (store/owner/'resource-table-cfg.itz').write_bytes(table_of(more))
+    only = 'ca81 889a 88a0 88b2 e581 0002 0003 0004 0005'
+    for name, text, exits in (('breaks off', good.replace('; echo "end $#"', '; exit 1'), 'did not say everything'), ('is cut short', good.replace('*) echo "$x 01"', '*) :'), 'did not say everything'), ('has no such service', '#!/bin/sh\nexit 3\n', 'does not run on this NAC'),
+                              ('has nothing stored', '#!/bin/sh\nfor x; do echo "$x -"; done; echo "end $#"\n', 'keeps no coding')):
+        reader.write_text(text, newline='\n')
+        code, said = nac.say('coding')
+        ok(f'coding, the NAC {name}', (code, exits in said, kept(), nac.left()), (1, True, [], []))
+    reader.write_text(good.replace('MASSAGE', '00'), newline='\n')
+    code, said = nac.say('coding')
+    ok('coding', (code, 'Massage in the front seats: no' in said, 'Electric motor at the rear: yes' in said, 'The car: Peugeot 508, hybrid' in said, '9 settings asked for, 6 have a value' in said, len(kept()), nac.left()), (0, True, True, True, True, 1, []))
+    ok('coding: asks only for settings of the equipment', sorted(asked().split()), sorted(only.split()))
+    by = {r['name']: r for r in json.loads(kept()[0].read_text(encoding='utf-8'))['settings']}
+    ok('coding: what is kept', ([by[k]['value'] for k in (W.SEATS, W.KEYS['carline'], 'ERG_TWO', 'ERG_NONE')], [by[k].get('said') for k in ('ERG_TWO', 'ERG_NONE', 'ERG_NO', 'ERG_LONG')]), ([0, 29, None, None], ['1234', 'nothing stored', 'refused', 'too long']))
+    ok('coding: Garage goes by it. The motor of the 508 is known by its name', (line('massage_coded'), line('rear_coded'), 'settings sends it' in said), ('massage_coded=off', 'rear_coded=', True))
+    code, said = nac.say('coding')
+    ok('coding, once more: nothing new to say', (code, 'settings sends it' in said, line('massage_coded')), (0, False, 'massage_coded=off'))
+    code, said = nac.say('try')
+    ok('coding, and the NAC does not say which car it is', (code, 'does not say clearly' in said, 'Traceback' in said, line('massage_coded'), line('mass_coded')), (0, True, False, 'massage_coded=off', 'mass_coded='))
+    c = sqlite3.connect(store/'wt.itz')
+    c.execute('CREATE TABLE LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
+    c.execute('INSERT INTO LocalDB VALUES (?, 17, ?)', ('/node/'+W.CALLED, b'Peugeot R83 PHEV'))
+    c.commit()
+    c.close()
+    code, said = nac.say('try')
+    ok('AN OFF THAT THE STORE HAS SAID STAYS, also when the car is known by its name', ('The coding fits' in said, line('massage_coded')), (True, 'massage_coded=off'))
+    for f in kept():
+        f.unlink()
+    nac.say('try')
+    ok('... without the list it is cleared, as before', line('massage_coded'), 'massage_coded=')
+    (nac.r/MARK).write_bytes(b'02:00:00:99:99:99\0')
+    (nac.stub/'asked').unlink()
+    code, said = nac.say('coding')
+    ok('coding, another NAC', (code, 'THIS IS NOT THE NAC' in said, asked(), kept()), (1, True, None, []))
+
+
 def part7(nac):
     # ---- designs for the whole screen
     here, there = nac.top/'garage/car/designs', nac.g/'designs'
@@ -622,7 +693,7 @@ def part7(nac):
 
 
 def main():
-    parts = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5, '6': part6, '7': part7, '8': part_snapshot}
+    parts = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5, '6': part6, '7': part7, '8': part_snapshot, '9': part_coding}
     chosen = sys.argv[1:] or list(parts)
     if len(chosen) > 1:                                         # side by side: they wait most of the time
         running = [subprocess.Popen([sys.executable, '-X', 'utf8', __file__, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for p in chosen]
