@@ -27,9 +27,20 @@ _spec = importlib.util.spec_from_file_location('garage', HERE/'garage.py')
 G = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(G)
 WIFI = 'OPEN-MY-NAC'
+MODS_PY = HERE.parents[1]/'tools/nac-mods/mods.py'              # the mods of nac_unchained and our own 28 and 29
+M = None
+if MODS_PY.exists():
+    _spec = importlib.util.spec_from_file_location('mods', MODS_PY)
+    M = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(M)
+# number: what stands on the button
+MODS = {'01': 'Android Auto starts itself', '02': 'Wireless Android Auto and CarPlay', '03': 'Full screen', '04': 'Old map, deprecated: use 06',
+        '05': 'Faster screen and touch', '06': 'Phone map in the cluster', '07': 'Less load (diagnostics off)', '08': 'Rear camera, one camera (VP1)',
+        '09': 'Themes (Peugeot only)', '10': 'Navi key and music extras', '28': 'Front and rear camera (VP2)', '29': 'Battery over Android Auto'}
 PROMPT = 'Type yes to go on: '                                   # garage.py, ask()
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 GUIDE = 'https://github.com/bogdancraciun67/nac-garage'
+COFFEE = 'https://revolut.me/bogdanp4w'                        # as in the README, "Support"
 KNOWN = {'508': 'Peugeot 508 Hybrid', '508-pse': 'Peugeot 508 PSE', '508-diesel': 'Peugeot 508 1.5 diesel', 'e2008': 'Peugeot e-2008'}
 MOTORS = {'508': '225 hp, front-wheel drive', '508-pse': '360 hp, two electric motors', '508-diesel': 'BlueHDi 130 hp'}          # beside the three 508, to tell them apart
 KINDS = {'petrol': 'Petrol', 'diesel': 'Diesel', 'hybrid': 'Plug-in hybrid', 'electric': 'Electric'}
@@ -49,6 +60,9 @@ CHOICES = [('units', 'Display units', [('metric', 'Metric'), ('uk', 'UK')], 'res
            ('screen', 'Screen', [('10', '10 inch'), ('7', '7 inch')], 'install', None),
            ('massage', 'Front seat massage', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'install', 'massage'),
            ('rear', 'Rear electric motor', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'restart', 'rear')]          # these two are not offered if the car's coding says that it has none
+# the pictures of a drive that the firmware has: garage.conf picture=, the numbers are the same as in car/qml/Car.js
+PICTURES = {'hybrid': [('29', '508 SW Hybrid'), ('30', '508 Fastback Hybrid'), ('33', '3008 Hybrid'), ('34', '5008 Hybrid'), ('35', '508 PSE Fastback'), ('36', '508 PSE SW')],
+            'electric': [('25', 'e-2008'), ('26', 'e-208')]}
 WHEN = {'restart': 'after a restart', 'install': 'with Install'}
 
 
@@ -67,6 +81,32 @@ def offered(car):
     now = values_of(car)
     has = lambda what: now[what] in ('on', 'off') or now[what+'_coded'] != 'off'
     return [c for c in CHOICES if c[4] is None or (has('massage') if c[4] == 'massage' else has('rear') and kind == 'hybrid' and car not in G.DRIVE if c[4] == 'rear' else kind in c[4])]
+
+
+def pictures(car):
+    """[(number, words)] to choose from, none for petrol and diesel and on the small screen"""
+    return [] if values_of(car).get('screen') == '7' else PICTURES.get(kind_of(car), [])
+
+
+def mods_ready():
+    """the mods are on this PC, mod 28 complete"""
+    camera = M.own('28')
+    return bool(M.releases()) and (not camera or (camera/'payload/libs').is_dir())
+
+
+def mods_version():
+    """"2.1" out of the newest release on this PC, "" while there is none"""
+    if not M.releases():
+        return ''
+    found = re.search(r'v([\d.]+)', (M.RELEASES/M.releases()[0][0]/'RELEASE').read_text(encoding='utf-8'))
+    return found[1] if found else M.releases()[0][0]
+
+
+def mods_for(car):
+    """the numbers that can be ticked for this car"""
+    release = M.releases()[0][0] if M.releases() else ''
+    there = [n for n in MODS if release and M.folder_of(release, n) and M.fits(release, n)]
+    return [n for n in there if (car not in M.BASE or M.CAMERA.get(n, car) == car)]
 
 
 def conf_text(car):
@@ -96,7 +136,8 @@ def chosen(car):
 # ---- without the window ----
 def plain(text):
     """the commands in garage.py's sentences -> the names of the buttons here"""
-    for find, put in ((r'Say it yourself then: .*$', 'Please choose it yourself.'), (r'Take another name for yours: \S*garage\.cmd (\S+) new \w+', r'Take another name for yours, like \1.'), (r'First make a new one: .*? backup\b', 'Please make a new one first.'), (r'It comes first: .*? backup\b', 'Please make it first.'), (r'choose one with: .*$', ''),
+    for find, put in ((r'Say it yourself then: .*$', 'Please choose it yourself.'), (r'mods\.cmd fetch', '\u201cDownload the mods\u201d'), (r'mods\.cmd [\w-]+ remove\b', '\u201cRemove the old mods\u201d'), (r'mods\.cmd [\w-]+ install\b( [+-]\d\d)?', '\u201cInstall the ticked mods\u201d'),
+                      (r'Take another name for yours: \S*garage\.cmd (\S+) new \w+', r'Take another name for yours, like \1.'), (r'First make a new one: .*? backup\b', 'Please make a new one first.'), (r'It comes first: .*? backup\b', 'Please make it first.'), (r'choose one with: .*$', ''),
                       (r'[^\s:]*garage\.cmd [\w-]+ on\b', '\u201cKeep it\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ try-end\b', '\u201cEnd the trial\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ status\b', '\u201cLook again\u201d'),
                       (r'[^\s:]*garage\.cmd [\w-]+ rescue undo\b', '\u201cMods on again\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ try\b', '\u201cOnly try it\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ back\b', '\u201cGo back\u201d'),
                       (r'[^\s:]*garage\.cmd [\w-]+ uninstall\b( all)?', '\u201cTake it off\u201d'), (r'[^\s:]*mods\.cmd [\w-]+ status\b', 'the mods')):
@@ -270,6 +311,8 @@ class Window:
         self.car, self.nac, self.state, self.page, self.aim = car, None, None, '', ''      # aim: an older version that was gone back to on purpose
         self.job, self.then, self.said, self.note, self.good, self.events, self.closing = None, None, '', '', True, queue.Queue(), False
         self.form, self.side_of_settings = None, 'pages'
+        self.mods_seen, self.ticks = None, {}                    # (car, on the NAC, known on this PC, their release) once it was looked at; {number: ticked}
+        self.wanted = None                                       # (car, ticked numbers): kept while the old mods are taken off and the screen restarts
         self.side = tk.Frame(self.root, bg=SIDE, width=self.px(270))
         self.side.pack(side='left', fill='y')
         self.side.pack_propagate(False)
@@ -337,7 +380,7 @@ class Window:
             for w in f.winfo_children():
                 w.destroy()
         tk.Label(self.side, text='Garage', font=self.font(34, True), fg=TEXT, bg=SIDE).pack(anchor='w', padx=self.px(26), pady=(self.px(26), 0))
-        tk.Label(self.side, text=f'{self.new} \u00b7 for Peugeot NAC Wave 4', font=self.font(14), fg=DIM, bg=SIDE).pack(anchor='w', padx=self.px(27), pady=(0, self.px(22)))
+        tk.Label(self.side, text=f'{self.new} \u00b7 for NAC Wave 4', font=self.font(14), fg=DIM, bg=SIDE).pack(anchor='w', padx=self.px(27), pady=(0, self.px(22)))
         self.marks = {}
         for n, (step, words) in enumerate(STEPS, 1):
             now, ok = self.page == step, self.done(step)
@@ -350,6 +393,16 @@ class Window:
             for w in (f, dot, name):
                 w.bind('<Button-1>', lambda _, s=step: self.may() and self.go(s))
             self.marks[step] = dot['text']
+        if M and self.car:
+            now = self.page == 'mods'
+            f = tk.Frame(self.side, bg=CARD if now else SIDE, cursor='hand2')
+            f.pack(fill='x', pady=(self.px(10), 0))
+            dot = tk.Label(f, text='+', font=self.font(17, True), fg=TEXT if now else DIM, bg=f['bg'], width=2)
+            dot.pack(side='left', padx=(self.px(22), self.px(8)), pady=self.px(9))
+            name = tk.Label(f, text='Mods', font=self.font(18, now), fg=TEXT if now else DIM, bg=f['bg'])
+            name.pack(side='left')
+            for w in (f, dot, name):
+                w.bind('<Button-1>', lambda _: self.may() and self.go('mods'))
         if self.car:
             low = tk.Frame(self.side, bg=SIDE)
             low.pack(side='bottom', fill='x', padx=self.px(22), pady=self.px(20))
@@ -676,6 +729,8 @@ class Window:
         for words in ('Now take the board out of the USB port and restart the car\'s screen once more. Then nobody else can get in over its Wi-Fi.', 'More pages, like the designs and the games, are switched on under \u201cSettings\u201d.', 'Come back with this window whenever you like: for the drives, for an update, or to take it off.'):
             self.text(self.body, words, 18)
         self.button(self.body, 'Close', self.close, pady=(self.px(10), 0))
+        self.text(self.body, 'Garage is free. If you like it, you can buy me a coffee. It is optional and gives nothing extra.', 15, DIM, pady=(self.px(18), self.px(6)))
+        self.button(self.body, '\u2615 Buy me a coffee', lambda: webbrowser.open(COFFEE), big=False)
 
     def page_settings(self):
         if not self.car:
@@ -685,13 +740,19 @@ class Window:
             now = values_of(self.car)
             more = {c[0]: tk.StringVar(value=now.get(c[0], '')) for c in offered(self.car)}
             more.update({k: tk.StringVar(value=now.get(k, '')) for k in ('price_kwh', 'price_litre')}, money=tk.StringVar(value=now.get('money') if now.get('money') in ('lei', '£') else '\u20ac'))
+            if pictures(self.car):
+                more['picture'] = tk.StringVar(value=now.get('picture', ''))
             self.form = (self.car, {k: tk.IntVar(value=v) for k, v in parts_of(self.car).items()}, more, now)
         _, parts, more, now = self.form
         self.title('Settings')
         tight = self.side_of_settings == 'values'                # up to eight rows, and what was said below them
         f = self.row(pady=(0, self.px(6 if tight else 14)))
         self.tab = tk.StringVar(value=self.side_of_settings)      # kept on the window: a variable that Python forgets leaves its buttons blank
-        for value, words in (('pages', 'What Garage shows'), ('values', 'Values')):
+        sides = [('pages', 'What Garage shows'), ('values', 'Values')]+([('picture', 'Car picture')] if 'picture' in more else [])
+        if self.side_of_settings not in dict(sides):             # the car before had a picture to choose, this one has none
+            self.side_of_settings = 'pages'
+            self.tab.set('pages')
+        for value, words in sides:
             self.pick(f, words, self.tab, value, lambda v=value: self.settings_side(v), side='left', padx=(0, self.px(8)))
         if self.side_of_settings == 'pages':
             self.text(self.body, 'Drives, battery or tank, consumption and range are always there. Blue ones come on top:', 15, DIM)
@@ -699,6 +760,10 @@ class Window:
                 f = self.row(pady=(0, self.px(3)))
                 self.pick(f, words, parts[k], width=9, size=15, side='left', padx=(0, self.px(14)))
                 tk.Label(f, text=about, font=self.font(15), fg=DIM, bg=BG).pack(side='left')
+        elif self.side_of_settings == 'picture':
+            self.text(self.body, 'The picture of your car on the page with the drive. Choose it only if the wrong car is shown: nothing else changes.', 15, DIM)
+            for value, words in [('', 'Automatic'), *pictures(self.car)]:
+                self.pick(self.body, words, more['picture'], value, width=22, size=15, anchor='w', pady=(0, self.px(3)))
         else:
             kind = kind_of(self.car)
             f = self.row(pady=(0, self.px(2)))
@@ -744,6 +809,112 @@ class Window:
         if (self.state or {}).get('there') and self.nac:
             return self.command(['settings'], 'Sending your settings to the car', self.after('settings', 'They are on the car. They count when Garage is opened the next time, some after a restart of the car\'s screen.' + said))
         self.go(self.next(), 'Your settings are kept. They go to the car with Garage.')
+
+    def page_mods(self):
+        self.title('Mods', f'nac_unchained {mods_version()} by Omelnyk55; 28 and 29 are ours. At your own risk.')
+        if not mods_ready():
+            self.text(self.body, 'First the mods come onto this PC, from their authors. This needs the internet: do it before this laptop goes to the car\'s Wi-Fi.', 16)
+            return self.button(self.body, 'Download the mods', self.mods_fetch)
+        if not self.mods_seen or self.mods_seen[0] != self.car:
+            self.text(self.body, 'They are on this PC. Now a look at which of them the car has: the car parked, the phone unplugged.', 16)
+            return self.button(self.body, 'Look at the car', self.mods_look)
+        _, on, kept, release = self.mods_seen
+        self.__dict__.pop('base', None)
+        self.text(self.body, 'Rear camera: 08 only if your car has one rear camera (VisioPark 1). 28 only with a front and a rear camera (VisioPark 2). Never both.', 15, WARN, pady=(0, self.px(6)))
+        if on:
+            of = f'nac_unchained {mods_version()}' if release == M.releases()[0][0] else 'an older or mixed version'
+            self.text(self.body, f'On the car: {", ".join(on)} ({of}). To install them again: remove the old mods, restart, install.', 14, GREEN, pady=(0, self.px(6)))
+        grid = tk.Frame(self.body, bg=BG)
+        grid.pack(anchor='w')
+        numbers, columns = mods_for(self.car), [tk.Frame(grid, bg=BG), tk.Frame(grid, bg=BG)]
+        for column in columns:
+            column.pack(side='left', anchor='n', padx=(0, self.px(6)))
+        for i, n in enumerate(numbers):
+            c = self.pick(columns[i//((len(numbers)+1)//2)], f'{n}  {MODS[n]}'+('  \u2713 on the car' if n in on else ''), self.ticks[n], size=14, width=36, pady=(0, self.px(3)))
+            c.configure(anchor='w')
+        bases = [] if self.car in M.BASE or self.car in M.CLUSTERS or '06' in on else sorted(x.stem[5:] for x in (M.folder_of(M.releases()[0][0], '06')/'bases').glob('base-*.config'))
+        if bases:                                                # mod 06 asks which car the cluster is from; a car it does not know by name is asked here
+            self.text(self.body, 'For 06: which instrument cluster is yours?', 14, DIM, pady=(self.px(4), self.px(2)))
+            chosen_ = G.WS/self.car/'mods/base.txt'
+            self.base = tk.StringVar(value=chosen_.read_text(encoding='utf-8').strip() if chosen_.exists() else '')
+            f = self.row(pady=0)
+            for i, value in enumerate(['', *bases]):
+                if i == 4:
+                    f = self.row(pady=(self.px(3), 0))
+                self.pick(f, value or 'none of these', self.base, value, size=13, side='left', padx=(0, self.px(4)))
+        notes = ['28: press the Car key twice to see the camera on screen. It stretches the reversing picture; two knob restarts in a row switch it off.'] if '28' in numbers else []
+        notes.append('29 needs 03. 04 and 06 never together.')
+        self.text(self.body, ' '.join(notes), 13, DIM, pady=(self.px(6), self.px(4)))
+        f = self.row()
+        self.button(f, 'Install the ticked mods', self.mods_install, side='left').configure(pady=self.px(5))
+        if on:
+            self.button(f, 'Remove the old mods', self.mods_remove, big=False, side='left')
+        self.button(f, 'Look again', self.mods_look, big=False, side='left')
+
+    def mods_line(self, *words):
+        python = Path(sys.executable).with_name('python.exe')
+        return [str(python if python.exists() else sys.executable), '-I', '-u', '-X', 'utf8', str(MODS_PY), *words]
+
+    def mods_fetch(self):
+        def then(code, text):
+            self.go('mods', reason(text) if code else 'The mods are on this PC.', not code)
+        self.command(['fetch'], 'Downloading the mods', then, line=self.mods_line('fetch'), more='Some minutes.')
+
+    def mods_ok(self):
+        """connected, and a backup to fall back on"""
+        if not self.needs_nac():
+            return False
+        age = backup_age(self.car)
+        if age is None or age > G.FRESH:
+            self.go('backup', 'The mods need a fresh backup first.', False)
+            return False
+        return True
+
+    def mods_look(self, note=''):
+        if not self.mods_ok():
+            return
+
+        def then(code, text):
+            if code:
+                self.mods_seen = None
+                return self.go('mods', reason(text), False)
+            found = {k: (re.search(rf'^{k}((?: \d\d)*) *$', text, re.M) or [None, ''])[1].split() for k in ('ON', 'KEPT')}
+            self.mods_seen = (self.car, found['ON'], found['KEPT'], (re.search(r'^OF (\S+)', text, re.M) or [None, '-'])[1])
+            ticked = self.wanted[1] if self.wanted and self.wanted[0] == self.car else {*found['ON'], *found['KEPT']}
+            self.ticks = {n: tk.IntVar(value=int(n in ticked)) for n in MODS}
+            self.go('mods', note)
+        self.command(['list'], 'Looking at the mods on the car', then, line=self.mods_line(self.car, 'list'))
+
+    def mods_remove(self):
+        self.wanted = (self.car, {n for n, v in self.ticks.items() if v.get()})
+        self.mods_do(['remove'], 'Removing the old mods', 'The old mods are off. Restart the car\'s screen (hold the volume knob until it goes dark). Then \u201cLook at the car\u201d and \u201cInstall the ticked mods\u201d: your ticks are kept.')
+
+    def mods_install(self):
+        _, on, kept, release = self.mods_seen
+        ticked = [n for n in mods_for(self.car) if self.ticks[n].get()]
+        words = [f'+{n}' for n in ticked if n not in on]+[f'-{n}' for n in kept if n not in ticked and n not in on]
+        if on and (release != M.releases()[0][0] or set(on)-set(kept) or set(on)-set(ticked)):
+            return self.warn('The mods on the car have to go first: \u201cRemove the old mods\u201d, restart the screen, then install. Your ticks are kept.')
+        if not [n for n in ticked if n not in on]:
+            return self.warn('Those are on the car already. To install them again, first \u201cRemove the old mods\u201d.' if ticked else 'Nothing is ticked.')
+        if '+06' in words and hasattr(self, 'base'):
+            f = G.WS/self.car/'mods/base.txt'
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(self.base.get()+'\n', encoding='utf-8')
+        self.mods_do(['install', *words], 'Installing the mods', 'They are installed. Restart the car\'s screen (hold the volume knob until it goes dark), and try them.')
+
+    def mods_do(self, words, doing, done):
+        if not self.mods_ok():
+            return
+
+        def then(code, text):
+            if code:
+                return self.go('mods', reason(text), False)
+            self.mods_seen = None
+            if words[0] == 'install':
+                self.wanted = None
+            self.go('mods', done)
+        self.command(words, doing, then, line=self.mods_line(self.car, *words), more='This takes some minutes. Leave the car and the laptop as they are.')
 
     def page_more(self):
         self.title('More')

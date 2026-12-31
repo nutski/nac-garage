@@ -1,0 +1,6 @@
+{
+    "name": "Rally",
+    "line": "A co-driver's road book: your drive in stages of five minutes",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

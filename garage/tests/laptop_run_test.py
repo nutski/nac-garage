@@ -202,6 +202,15 @@ def part1(nac):
     code, said = nac.say('on')
     ok('on, after a good start', (code, (nac.s/'off').exists()), (0, False))
     nac.keep('on')
+    # ---- an update from a new folder on this PC, while Garage is switched on: it has no copy of the stock pages, and its pages lie over them
+    shutil.rmtree(nac.ws/'508/stock-pages')
+    for place, *_ in PAGES:
+        os.replace(nac.ui/place, str(nac.ui/place)+'.under')
+        (nac.ui/place).write_bytes(b'own '+Path(str(nac.ui/place)+'.under').read_bytes())
+    code, said = nac.say('install')
+    ok('update from a new folder, Garage on', (code, (nac.ws/'508/stock-pages/INTERNET_0006SkinLogic.qml').read_text(), nac.left()), (0, 'stock applications\n', []))
+    ok('... and the folder used to read underneath is gone', [f.name for f in nac.tmp.glob('garage-under*')], [])
+    nac.kept('on')
     code, said = nac.say('status')
     has('status', said, 'switched on', 'version ', 'recovery: only watches')
     ok('status leaves nothing behind', (code, nac.left()), (0, []))

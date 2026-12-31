@@ -24,6 +24,10 @@ var CARS = {
     "508-pse": {kind: "hybrid", name: "508 PSE",    carline: 35, byNumber: true, rear: true, mass: 1940},    // 35: the PSE fastback (36 looks like the PSE SW)
     "508-diesel": {kind: "diesel", name: "508 Diesel"}                                  // the 1.5 BlueHDi. No battery: nothing to measure, and no pictures of its drive
 }
+// picture=: another of Peugeot's own pictures of a drive, by its number (carline), when the one Garage takes is not the owner's car. Only the picture changes.
+// 25 e-2008, 26 e-208, 29 508 SW Hybrid, 30 508 Fastback Hybrid, 33 3008 Hybrid, 34 5008 Hybrid, 35 508 PSE Fastback, 36 508 PSE SW: the firmware has a drive picture
+// for these alone, none for petrol and diesel. A number of another drive counts for nothing.
+var PICTURES = {hybrid: ["29", "30", "33", "34", "35", "36"], electric: ["25", "26"]}
 var NAMES = {petrol: "Petrol", diesel: "Diesel", hybrid: "Hybrid", electric: "Electric", unknown: "Car not known"}
 var LITRE = {petrol: 8.9, diesel: 10.0}           // kWh of energy in a litre, about
 
@@ -39,6 +43,7 @@ function of(conf) {
     var told = /^([1-9]|[12]\d|3[0-6])$/.test(conf.carline || "") ? +conf.carline : 0              // the NAC's own coding, read by the laptop tool (tools/which_car.py): the PSE SW is 36
     var before = conf.massage_coded === undefined, listed = own && own.massage !== undefined
     var massage = before ? (listed ? own.massage : conf.massage === "on") : conf.massage === "on" || conf.massage !== "off" && (conf.massage_coded ? conf.massage_coded === "on" : !!(listed && own.massage))
+    var picked = known && PICTURES[k] && PICTURES[k].indexOf(conf.picture) >= 0 ? Number(conf.picture) : 0
     return {
         kind: k,
         known: known,
@@ -57,8 +62,8 @@ function of(conf) {
         mass: known && (kg(conf.mass_kg) || kg(conf.mass_coded) || car.mass) || 0,                  // what a climb costs
         massage: known && massage,
         rear: known && !!(car.rear || (!own && k === "hybrid" && conf.rear === "on")),
-        carline: known && (told || car.carline) || 0,  // 0: no pictures of its drive
-        byNumber: known && !!car.byNumber,
+        carline: picked || known && (told || car.carline) || 0,  // 0: no pictures of its drive
+        byNumber: !!picked || known && !!car.byNumber,   // a chosen one comes before what the car's list answers
         name: known && car.name || NAMES[k]
     }
 }

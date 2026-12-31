@@ -3,7 +3,11 @@
 if [ "$2" = bind ]; then
     [ "$(cat "$STUB/mount_fails" 2>/dev/null)" != "$4" ] || exit 1
     [ "$(cat "$STUB/mount_kills" 2>/dev/null)" != "$4" ] || { kill -9 $PPID; exit 1; }
-    if [ -d "$3" ]; then rmdir "$4" && cp -r "$3" "$4" && echo "$4" >"$STUB/folder"; exit; fi
+    if [ -d "$3" ]; then                        # a folder, as on the NAC: without what is laid over files in it
+        rmdir "$4" && cp -r "$3" "$4" && echo "$4" >"$STUB/folder" || exit 1
+        while f=$(find "$4" -name '*.under' | sort | head -n 1); [ -n "$f" ]; do mv "$f" "${f%.under}"; done
+        exit
+    fi
     t=$4; while [ -e "$t.under" ]; do t=$t.under; done
     while [ "$t" != "$4" ]; do mv "$t" "$t.under"; t=${t%.under}; done
     mv "$4" "$4.under" && cp "$3" "$4"

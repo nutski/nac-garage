@@ -30,7 +30,14 @@ LAST_TILE = {'vehicle': '''                                    onClicked: {
 '''}
 
 
+# Peugeot shows the tab Vehicle Apps only if the car has something for it (a trip computer, a hybrid drive, eco coaching ...). A 508 diesel had none of
+# them, and Garage's tile could not be reached (30 December 2026). With the tile there, the tab shows.
+TAB = '                                        InternetApi.features.ecoCoaching.available)\n'
+
+
 def applications(text, _, tile):
+    if tile == 'vehicle' and text.count(TAB) == 1:           # not found: the tile still goes in, as before
+        text = add(text, TAB, '                                        || true    // GARAGE: the tab also on a car that has nothing else for it\n')
     text = add(text, LAST_TILE[tile], '''
                                 // GARAGE 1 of 2: own tile
                                 TwoToneButton {

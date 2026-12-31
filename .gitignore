@@ -3,6 +3,10 @@
 /*/garage.conf
 /*/garage-data/
 /*/garage-log.txt
+/*/mods/
+
+# nac_unchained: "mods.cmd fetch" gets it from its author. Not to be passed on from here.
+/tools/nac-mods/releases/
 /508/
 /e2008/
 *.tar

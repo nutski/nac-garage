@@ -304,20 +304,30 @@ def stock_pages(car, make_pages):
     if need:
         print(f"Fetching {'the stock page' if len(need) == 1 else 'the two stock pages'} from the NAC of the {car}...")
         ui = os.environ.get('GARAGE_TEST_UI', UI)
-        code, out = ssh(car, right_nac(car)+f"cd {ui} && tar -cf - {' '.join(p for _, p, _ in need)}")
-        told(car, code, b'')
-        try:
-            with tarfile.open(fileobj=io.BytesIO(out)) as tar:
-                got = {m.name.lstrip('./'): tar.extractfile(m).read() for m in tar if m.isfile()}
-        except tarfile.TarError:
-            stop('The NAC did not send its pages. Nothing was changed.')
-        odd = [f for md5, place, f in need if hashlib.md5(got.get(place, b'')).hexdigest() != md5]
+        places = ' '.join(p for _, p, _ in need)
+
+        def fetched(command):
+            code, out = ssh(car, right_nac(car)+command)
+            told(car, code, b'')
+            try:
+                with tarfile.open(fileobj=io.BytesIO(out)) as tar:
+                    return {m.name.lstrip('./'): tar.extractfile(m).read() for m in tar if m.isfile()}
+            except tarfile.TarError:
+                stop('The NAC did not send its pages. Nothing was changed.')
+
+        def others():
+            return [f for md5, place, f in need if hashlib.md5(got.get(place, b'')).hexdigest() != md5]
+        got = fetched(f'cd {ui} && tar -cf - {places}')
+        if others():          # a Garage that is switched on has its own pages laid over them. An update from a new folder on this PC has no copy: read them from underneath
+            got = fetched(f'U=/tmp/garage-under.$$; mkdir $U || exit 70; trap "cd /; umount $U 2>/dev/null || umount -l $U 2>/dev/null; rmdir $U 2>/dev/null" EXIT; '
+                          f'mount -o bind {ui} $U && cd $U && tar -cf - {places}')
+        odd = others()
         by_anchor = bool(odd) and 'by_anchor' in make_pages.make.__code__.co_varnames and firmware_of(car) == ANCHOR_FIRMWARE
         for md5, place, f in need:
             if hashlib.md5(got.get(place, b'')).hexdigest() != md5:
                 if not by_anchor or not got.get(place):
-                    stop(f'{f.name} on this NAC is not the stock page of firmware 44.07.33.32 (another mod, another version, or Garage is\n'
-                         f'on already), and the NAC does not say it has firmware {ANCHOR_FIRMWARE}. Nothing was changed.')
+                    stop(f'{f.name} on this NAC is not the stock page of firmware 44.07.33.32 (another mod, or\n'
+                         f'another version), and the NAC does not say it has firmware {ANCHOR_FIRMWARE}. Nothing was changed.')
                 if b'GARAGE' in got[place]:
                     stop(f'{f.name} on this NAC has Garage lines in it already (or another mod). Nothing was changed.')
                 f = kept/ANCHOR_FIRMWARE/f.name
