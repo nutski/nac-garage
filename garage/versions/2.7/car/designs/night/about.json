@@ -1,0 +1,6 @@
+{
+    "name": "Night",
+    "line": "Almost black: only the battery or the tank, the range and the time",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

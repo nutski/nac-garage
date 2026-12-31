@@ -1,0 +1,6 @@
+{
+    "name": "Horizon",
+    "line": "One dashboard over the whole screen: your drive as a landscape, battery or tank, range and music",
+    "version": "2",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

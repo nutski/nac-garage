@@ -1,0 +1,6 @@
+{
+    "name": "Chrome",
+    "line": "Cream dials, chrome rings and wood, for calm driving",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

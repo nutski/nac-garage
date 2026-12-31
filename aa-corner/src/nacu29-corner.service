@@ -1,0 +1,20 @@
+# NAC UNCHAINED - 29 AA Corner: sees the swipe and hands the values to the climate band. Nothing waits for it, and nothing else needs it.
+# /opt comes up in the background, possibly after this unit starts: so it waits for its file, for two minutes at most.
+[Unit]
+Description=NAC UNCHAINED 29 AA Corner
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+Nice=10
+Restart=on-failure
+RestartSec=10
+StartLimitInterval=600
+StartLimitBurst=5
+ExecStart=/bin/sh -c 'd=/opt/nac-unchained/features/29-aa-corner; n=0; until test -x $d/nacu29-corner || test $n -ge 240; do usleep 500000; n=$((n+1)); done; test -x $d/nacu29-corner || exit 0; a=; grep -q "^SWIPE=0" $d/config && a=-a; exec $d/nacu29-corner $a -k $d/state/shown'
+
+[Install]
+WantedBy=multi-user.target

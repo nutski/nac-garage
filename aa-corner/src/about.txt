@@ -1,0 +1,4 @@
+# What install-all.sh and uninstall-all.sh of nac_unchained show about this mod (see 08_Rear_Camera_Tweaks/about.txt).
+NAME=AA Corner
+INFO=battery, range and outside temperature in the corner of Android Auto and CarPlay, called with a swipe from above. Needs 03 and Garage
+FIRMWARE=44.07.33.32

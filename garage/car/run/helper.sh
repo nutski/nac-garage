@@ -312,6 +312,7 @@ valid() {                                       # NN KEY VALUE -> how: cut: the 
     how=line
     case "$1 $2" in
         "03 SIDEBARS"|"03 CARPLAY_FULLSCREEN"|"05 FULL_FRAME_RATE"|"05 FAST_TOUCH"|"05 AA_60FPS"|"29 SWIPE") number "$3" 0 1 ;;
+        "29 STYLE") number "$3" 0 2 ;;
         "05 CARPLAY_MAP_DRAG"|"06 CARPLAY_TURNS"|"10 CARPLAY_TEXT"|"10 CARPLAY_COVER"|"10 COVER_FRESH"|"10 AA_TRACK_TEXT") how=new; number "$3" 0 1 ;;
         "10 NAVI_KEY") how=new; number "$3" 0 2 ;;
         "06 SRC_FULL") src_full "$3" ;;

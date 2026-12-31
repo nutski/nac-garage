@@ -1,0 +1,22 @@
+# Garage: confirms a good start, and takes Garage's pages away at the first crash of one of the two programs.
+# No page of Garage without somebody who watches it: if the guard is ended, it is started again, at most 5 times in ten minutes.
+# After= counts for the shutdown too, the other way round: /opt stays there until the guard has written that all went well.
+[Unit]
+Description=Garage (guard)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=garage.service opt.mount
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+Nice=10
+Restart=on-failure
+RestartSec=2
+StartLimitInterval=600
+StartLimitBurst=5
+ExecStart=/bin/sh -c 'test -e /opt/garage/run/garage.sh || exit 0; exec /bin/sh /opt/garage/run/garage.sh guard'
+
+[Install]
+WantedBy=oip-cpi-mandatory.target

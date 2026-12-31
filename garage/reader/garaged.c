@@ -9,7 +9,7 @@
  *   RUN/car.json     every value it knows, raw                                     } the open page touches RUN/watch every
  *   RUN/drive.json   this drive, one column a minute                               } few seconds, nothing is written otherwise
  *   RUN/near.json    its last quarter of an hour, one value a second (near.h)      }
- *   RUN/corner       "SOC KM DEGREES CHARGING" once a second, only while RUN/corner.ask is touched: for the corner over Android Auto (mod 29). ~ worked out, - not known
+ *   RUN/corner       "SOC KM DEGREES CHARGING KW DRIVEKM PER100" once a second, only while RUN/corner.ask is touched: for the corner over Android Auto (mod 29). ~ worked out, - not known
  *   RUN/sport.json   speed, times, force: only while the page "Sport" is open, then instead of live.json (sport.h)
  *   RUN/height       read, not written: a line every two seconds from garage-height, a program of its own (climb.h)
  *   RUN/motion       "SECONDS stands|moves|unknown", once a second while a page is open: helper.sh only changes a mod while the car stands
@@ -363,7 +363,7 @@ static void odometer(double x) {                                  /* in 0.1 km. 
     if (d.odo0 < 0 || x < d.odo1 || x > d.odo1 + 200) { d.odo0 = x; d.odo_at = best_km(); }
     d.odo1 = x;
 }
-static int slowing(double t) { return (acc < -0.3 && t - acc_t < 2) || val[F_MOTOR] == 2 || val[F_MOTOR2] == 2; }
+static int slowing(double t) { return (acc < -0.3 && t - acc_t < 2) || (seen[F_MOTOR] && val[F_MOTOR] == 2) || (seen[F_MOTOR2] && val[F_MOTOR2] == 2); }
 
 static void advance(double t) {
     if (last_t < 0) last_t = t;
@@ -670,12 +670,18 @@ static void all_values(double t) {
     write_file(run_dir, "car.json", out, len, 0);
 }
 static void corner_file(void) {                                  /* the same values as the pages show, for mod 29 */
-    char soc[12] = "-", range[12] = "-", degrees[12] = "-", line[60];
+    char soc[12] = "-", range[12] = "-", degrees[12] = "-", kw[14] = "-", km[14] = "-", per100[14] = "-", line[96];
+    struct result r = results();
     if (known(F_SOC)) sprintf(soc, "%d", (int)val[F_SOC]);
     else if (level_about() > 0) sprintf(soc, "~%d", level_about());
     if (known(F_RANGE) && !fuel_only()) sprintf(range, "%d", (int)val[F_RANGE]);
     if (known(F_TEMP)) sprintf(degrees, "%.1f", (int)val[F_TEMP] * 0.5 - 40);
-    write_file(run_dir, "corner", line, sprintf(line, "%s %s %s %d\n", soc, range, degrees, charging()), 0);
+    if (power_known()) sprintf(kw, "%d", ((int)val[F_KW] - 50) * (using_sign() ? -1 : 1));
+    else if (energy_on()) { double is = charging() ? -cable_kw() : en.kw; if (is || !(charging() || cable())) sprintf(kw, "~%.0f", is); }
+    if (d.moved) snprintf(km, sizeof km, "%.1f", r.km);
+    if (r.about && d.moved && en.average > 0 && !renewed && (r.about == 1 || (en.m - en.m0 >= 350 && !plug.petrol && !d.done && !d.from && !en.m0)))
+        snprintf(per100, sizeof per100, "%.1f", en.average / 10.0);             /* the car's own number only, as on the pages */
+    write_file(run_dir, "corner", line, snprintf(line, sizeof line, "%s %s %s %d %s %s %s\n", soc, range, degrees, charging(), kw, km, per100), 0);
 }
 static void row(const char *name, int what, const char *open, const char *close) {      /* one value of all columns */
     int u = using_sign(), b = 1 - u;

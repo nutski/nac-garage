@@ -647,6 +647,7 @@ def fetch(car):
     try:
         with tarfile.open(fileobj=io.BytesIO(out)) as tar:
             got = {m.name.rsplit('/', 1)[-1]: tar.extractfile(m).read() for m in tar if m.isfile()}
+        got = {n: d for n, d in got.items() if re.fullmatch(r'[A-Za-z0-9._-]+', n)}       # nothing that Windows could read as a path
     except tarfile.TarError:
         got = {}
     if code or not got or not out.endswith(bytes(1024)):         # an archive that is complete ends with 1024 zeros
@@ -682,8 +683,9 @@ def data(car, what=''):
     target.mkdir(parents=True, exist_ok=True)
     for name, new in got.items():
         f = target/name
-        old = f.read_bytes() if f.exists() and (name.endswith('.csv') or name == 'papers.txt') else b''
-        if len(old) > len(new) or set(rows(old, name))-set(rows(new, name)):
+        listed = name.endswith('.csv') or name == 'papers.txt'       # the others are what the reader has learned: any change keeps the one from before
+        old = f.read_bytes() if f.exists() else b''
+        if (len(old) > len(new) or set(rows(old, name))-set(rows(new, name))) if listed else old and old != new and name.endswith('.txt'):
             kept = target/f'{f.stem}-before-{datetime.date.today()}{f.suffix}'     # something that is here is not on the NAC any more: keep both
             while kept.exists():
                 kept = kept.with_name(kept.stem+'x'+f.suffix)

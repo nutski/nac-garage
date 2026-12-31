@@ -1,0 +1,9 @@
+# NAC UNCHAINED - 29 AA Corner - settings. They count from the next restart of the NAC. install.sh keeps them (--reset: back to these).
+CONFIG_VERSION=2
+
+# What is shown. 0: a card with battery, range and outside temperature. 1: the battery only, small. 2: a panel over the whole side, also with kW and this drive.
+STYLE=0
+
+# 1: a swipe down from the upper edge, at the right, shows the corner or takes it away; it stays as you left it.
+# 0: the corner is always there while Android Auto or CarPlay fills the screen.
+SWIPE=1

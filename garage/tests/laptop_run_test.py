@@ -516,6 +516,13 @@ def part6(nac):
     code, said = nac.say('data')
     ok('data: a paper that is not on the NAC any more stays beside', (code, [f.read_text().splitlines() for f in pc.glob('papers-before-*.txt')], (pc/'papers.txt').read_text().splitlines()), (0, [two], two[1:]))
 
+    # what the reader has learned is not a list: any change keeps the copy from before (2.8)
+    (on/'energy.txt').write_text('learned one\n', newline='\n'); nac.say('data')
+    nac.say('data')
+    ok('learned, unchanged: no second copy', [f.name for f in pc.glob('energy*')], ['energy.txt'])
+    (on/'energy.txt').write_text('two\n', newline='\n'); nac.say('data')
+    ok('learned, changed: the one from before is kept', sorted(nac.text(f) for f in pc.glob('energy*')), ['learned one', 'two'])
+
 
 def part7(nac):
     # ---- designs for the whole screen

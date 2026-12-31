@@ -1,0 +1,25 @@
+# Garage: the drive recorder. It only reads. Last in line for the processor, little memory. If it ends because of an error (the car's messages
+# are not there yet, or cannot be read any more), it is started again after 10 s, at most 5 times in half an hour.
+[Unit]
+Description=Garage (drive recorder, reads only)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=garage.service opt.mount
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+Nice=15
+CPUShares=64
+LimitAS=33554432
+LimitCORE=0
+OOMScoreAdjust=1000
+Restart=on-failure
+RestartSec=10
+StartLimitInterval=1800
+StartLimitBurst=5
+ExecStart=/bin/sh -c 'test -e /opt/garage/run/garage.sh || exit 0; exec /bin/sh /opt/garage/run/garage.sh reader'
+
+[Install]
+WantedBy=oip-cpi-mandatory.target

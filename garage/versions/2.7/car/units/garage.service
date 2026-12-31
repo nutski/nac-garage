@@ -1,0 +1,19 @@
+# Garage: lays its pages over the NAC's own ones for this start, before the two programs that show them. Every check that
+# fails means: nothing is done, and the NAC starts as it left the factory. No target waits for it, only those two programs.
+[Unit]
+Description=Garage (pages for this start)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+Wants=garage-rescue.service
+After=tmp.mount garage-rescue.service
+Before=ovip-sys-conn-internet-app.service ovip-sys-veh-polysensorial-app.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=30
+# /opt is mounted in the background while the NAC starts: wait for it, at most 10 s, but not for a Garage that is not in it any more
+ExecStart=/bin/sh -c 'for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do test -e /opt/garage/run/garage.sh && exec /bin/sh /opt/garage/run/garage.sh start; if grep -q " /opt " /proc/mounts; then test -e /opt/garage/run/garage.sh && exec /bin/sh /opt/garage/run/garage.sh start; exit 0; fi; usleep 500000; done; exit 0'
+
+[Install]
+WantedBy=oip-cpi-mandatory.target

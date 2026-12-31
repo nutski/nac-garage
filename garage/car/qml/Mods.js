@@ -17,9 +17,9 @@ var INFO = {
     "09": {name: "Themes", text: "Two more colour themes, Sapphire and Cashmere. The car only offers them when its coding allows all eight."},
     "10": {name: "Navi key and music", text: "The Navi key opens Android Auto or CarPlay as you left it, or the phone's map. Held for 2 seconds it opens the car's own navigation, as without a phone. And the phone's music in the instrument cluster: title and artist, with CarPlay also the cover. With Android Auto the source is then called \u201cUSB\u201d. Each setting changes a few bytes in the NAC's own program files; they are put back when it is switched off."},
     "28": {name: "Front and rear camera", again: true, text: "The camera picture over the whole width of the screen, sharper and with more contrast. Pressing the Car key twice opens the front camera. Only for cars with a camera in front and one behind, so not for the e-2008. If it makes trouble it switches itself off, and the car's own picture is back."},
-    "29": {name: "Battery over the phone", text: "Battery, range and outside temperature in the upper right corner, over Android Auto and CarPlay. Swipe down from the upper edge at the right to call it, and once more to take it away; it stays as you left it. Needs \u201cPhone on the whole screen\u201d."}
+    "29": {name: "Battery over the phone", text: "The battery over Android Auto and CarPlay, at the right: as a card, small, or as a panel. Swipe down from the upper edge at the right to call it, and once more to take it away; it stays as you left it. Needs \u201cPhone on the whole screen\u201d."}
 }
-var NOT_FOR = {"08": ["508", "508-pse", "508-diesel"], "28": ["e2008", "508-pse", "508-diesel"]}       // 08 draws the picture of one rear camera (VisioPark 1), 28 those of a front and a rear one (VisioPark 2)
+var NOT_FOR = {"29": ["508-diesel"], "08": ["508", "508-pse", "508-diesel"], "28": ["e2008", "508-pse", "508-diesel"]}       // 08 draws the picture of one rear camera (VisioPark 1), 28 those of a front and a rear one (VisioPark 2)
 var WHEN = "A change counts after the next restart of the NAC."
 
 function name(id, mod) {                          // a mod newer than this list: by the name of its folder, "11-lane-colours" -> "11 lane colours"
@@ -129,7 +129,8 @@ var ADJUST = {
            {key: "black", name: "Darker black (less at night)", from: 0, to: 30, step: 2},
            {key: "denoise", name: "Less noise in the dark", from: 0, to: 100, step: 5, unit: "%"},
            {key: "double_click_camera", name: "Car key twice: front camera", names: ["Off", "On"], values: [0, 1]}],
-    "29": [{key: "SWIPE", name: "The corner with battery and range", names: ["Always", "By swipe"], values: [0, 1]}]
+    "29": [{key: "STYLE", name: "What is shown over the phone", names: ["Card", "Battery", "Panel"], values: [0, 1, 2], fresh: true},
+           {key: "SWIPE", name: "When it is shown", names: ["Always", "By swipe"], values: [0, 1]}]
 }
 function numbers(text) { return /^\d+(,\d+)+$/.test(text || "") ? text.split(",").map(Number) : null }
 function cuts(set) { return !!set && !set.SRC_FULL && (set.CROP_FULL !== undefined || set.SIZE_FULL !== undefined) }      // mod 06 v18 and later
