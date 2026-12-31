@@ -15,11 +15,14 @@ function fixed(x, digits) {                       // 1286, 12 860 or -18, with a
 var packagedUK = false
 var uk = packagedUK
 function configure(conf) { uk = packagedUK || conf.units === "uk" }
-// metric or uk: what was chosen on the page "Settings" (DATA/settings.txt, units=), as long as garage.conf still says what it said then (unitsfrom=). Otherwise the installer had the last word.
-function units(conf, saved) {
-    var own = /(?:^|\n)units=(metric|uk)(?:\r?\n|$)/.exec(saved || ""), from = /(?:^|\n)unitsfrom=(\w+)/.exec(saved || ""), said = conf.units === "uk" ? "uk" : "metric"
+// car, metric or uk: what was chosen on the page "Settings" (DATA/settings.txt, units=), as long as garage.conf still says what it said then (unitsfrom=). Otherwise the installer had the last word.
+function chosen(conf, saved) {
+    var own = /(?:^|\n)units=(car|metric|uk)(?:\r?\n|$)/.exec(saved || ""), from = /(?:^|\n)unitsfrom=(\w+)/.exec(saved || ""), said = conf.units === "uk" || conf.units === "metric" ? conf.units : "car"
     return own && from && from[1] === said ? own[1] : said
 }
+// what the car's own menu is set to (DATA/measure.txt, helper.sh asks the NAC for it), "" = it was never heard
+function heard(text) { var m = /^(metric|uk)\s*$/.exec(text || ""); return m ? m[1] : "" }
+function units(choice, heard, conf) { return choice !== "car" ? choice : heard || (conf.units === "uk" ? "uk" : "metric") }
 function distance(x) { return uk && x != null ? x / 1.609344 : x }
 function economy(x, fuel) {
     if (!uk) return x

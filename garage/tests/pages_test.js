@@ -642,8 +642,10 @@ const own_ = /\bproperty\s+\w+\s+(top|bottom|left|right|baseline|horizontalCente
 const everyPage = fs.readdirSync(qml).map(f => path.join(qml, f)).concat(fs.readdirSync(path.join(qml, "../designs")).flatMap(d => fs.readdirSync(path.join(qml, "../designs", d)).map(f => path.join(qml, "../designs", d, f)))).filter(f => f.endsWith(".qml"))
 ok("no property with a name of Qt itself", everyPage.filter(f => own_.test(fs.readFileSync(f, "utf8"))).map(f => path.basename(f)), [])
 
-ok("units: the page Settings, until the installer says something else", [["", ""], ["uk", ""], [undefined, "plug=35\nunits=uk\nunitsfrom=metric\n"], ["uk", "units=metric\nunitsfrom=uk"], ["metric", "units=metric\nunitsfrom=uk\n"], ["uk", "units=uk\nunitsfrom=metric\n"], ["uk", "units=metric\n"], ["metric", "units=miles\nunitsfrom=metric\n"]].map(x => F.units({units: x[0]}, x[1])),
-    ["metric", "uk", "uk", "metric", "metric", "uk", "uk", "metric"])
+ok("units: the page Settings, until the installer says something else", [["metric", ""], ["uk", ""], ["car", ""], [undefined, "plug=35\nunits=uk\nunitsfrom=car\n"], ["uk", "units=metric\nunitsfrom=uk"], ["metric", "units=metric\nunitsfrom=uk\n"], ["uk", "units=uk\nunitsfrom=metric\n"], ["uk", "units=car\nunitsfrom=uk\n"], ["uk", "units=metric\n"], ["metric", "units=miles\nunitsfrom=metric\n"]].map(x => F.chosen({units: x[0]}, x[1])),
+    ["metric", "uk", "car", "uk", "metric", "metric", "uk", "car", "uk", "metric"])
+ok("units: what the car says only counts for car, and what the installer says as long as the car says nothing", [["car", "uk", "car"], ["car", "metric", "uk"], ["car", "", "car"], ["car", "", "uk"], ["metric", "uk", "car"], ["uk", "metric", "car"]].map(x => F.units(x[0], x[1], {units: x[2]})), ["uk", "metric", "metric", "uk", "metric", "uk"])
+ok("units: what was heard", ["uk\n", "metric\n", "", undefined, "miles\n"].map(F.heard), ["uk", "metric", "", "", ""])
 F.configure({units: "uk"})
 ok("UK distances", [F.unit(1.609344, 1, "km"), F.unit(96.56064, 0, "km/h")], ["1.0 mi", "60 mph"])
 ok("economy", [F.unit(5, 1, "l/100 km"), F.perText({avg:20}, "kWh/100 km")], ["56.5 UK MPG", "3.1 mi/kWh"])

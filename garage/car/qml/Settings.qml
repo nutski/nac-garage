@@ -183,12 +183,12 @@ Page {
             }
             SettingsLine {
                 visible: page.has.known
-                u: page.u; name: "Units"; note: "UK: miles, mph and MPG or mi/kWh"
+                u: page.u; name: "Units"; note: !page.garage || page.garage.chosen !== "car" ? "UK: miles, mph and MPG or mi/kWh" : page.garage.heard === "" ? "the car has not said its own yet" : "as in the car's menu, now " + (page.garage.heard === "uk" ? "miles" : "km")
                 Choice {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    u: page.u; wide: 160 * u; names: ["METRIC", "UK"]
-                    chosen: !page.garage ? -1 : page.garage.units === "uk" ? 1 : 0
-                    onPicked: tab.units(number ? "uk" : "metric")
+                    u: page.u; wide: 160 * u; names: ["CAR", "METRIC", "UK"]
+                    chosen: !page.garage ? -1 : ["car", "metric", "uk"].indexOf(page.garage.chosen)
+                    onPicked: tab.units(["car", "metric", "uk"][number])
                 }
             }
             SettingsLine {

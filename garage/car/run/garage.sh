@@ -302,6 +302,15 @@ helper() {                                      # what a page asked for, beside 
     helping=$up
     sh "$G/run/helper.sh" "$@" >/dev/null 2>&1 </dev/null 3<&- & echo $! >"$T/helping"
 }
+measure() {                                     # km or miles in the car's own menu? helper.sh asks, beside everything else. First until it is known, then only while a page is open:
+    if [ -e "$T/measured" ] || [ $measures -ge 5 ]; then     # each question opens a new door in the NAC's sensor service, so every two minutes at most, and not without end
+        at=; [ ! -s "$T/motion" ] || read -r at rest <"$T/motion"
+        case $at in ''|*[!0-9]*) return 0 ;; esac
+        [ $((up-at)) -le 4 ] || return 0
+    fi
+    measures=$((measures+1)) measure_at=$((up+120))
+    sh "$G/run/helper.sh" measure >/dev/null 2>&1 </dev/null 3<&- &
+}
 aside() {                                       # everything of Garage: nobody knows yet what was wrong
     uncover; [ -z "$(pid_of garaged)" ] || stop_reader
     say "stepped aside until the next start: $1"
@@ -332,7 +341,7 @@ guard() {
 }
 look() {                                        # a look every 2 s; while all is well it starts no program at all
     trap 'going_down; exit 0' TERM INT
-    up=0 helping=0 half=
+    up=0 helping=0 half= measures=0 measure_at=$CONFIRM; [ -x "$G/bin/garage-ask" ] || measures=99
     count=0 tick=0 stops=0 since= confirmed= quiet= beat= still=0
     again=; [ ! -s "$T/stamps" ] || again=1     # the guard was ended and started again: did a program crash meanwhile? It may be running again by now
     [ -e "$S/starts" ] || confirmed=1
@@ -378,6 +387,7 @@ look() {                                        # a look every 2 s; while all is
             [ $still -lt 4 ] || bands_back
         fi
         if [ -s "$T/request" ]; then helper request; elif [ -s "$T/undo" ] && [ "$up" -ge $UNDO ]; then helper apply; fi
+        if [ $measures -lt 40 ] && [ "$up" -ge $measure_at ]; then measure; fi
         if [ -n "$missing" ]; then
             since=
             if [ -z "$confirmed" ] && [ "$up" -ge "$GIVE_UP" ]; then aside "not all programs were running after $up s"; return 0; fi

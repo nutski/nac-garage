@@ -46,12 +46,14 @@ Item {
                 if (w.length === 2 && line[0] !== "#") c[w[0]] = w[1]
             })
             reader.read("/opt/garage/data/settings.txt", function(saved) {
-                garage.measure(F.units(c, saved))
                 garage.conf = c
-                garage.read = true
-                readPrices()
-                if (garage.part("papers")) readPapers()
-                begin()
+                garage.chosen = F.chosen(c, saved)
+                garage.listen(function() {
+                    garage.read = true
+                    readPrices()
+                    if (garage.part("papers")) readPapers()
+                    begin()
+                })
             })
         })
         readMods()
@@ -59,7 +61,11 @@ Item {
         reader.read("/opt/garage/state/news", function(text) { garage.news = M.news(text) })
     }
     property string units: "metric"               // or uk. The tiles below ask for it, to be written anew when it changes; every other page is made anew when it opens
-    function measure(to) { F.configure({units: to}); units = to }
+    property string chosen: "car"                 // car, metric or uk: car = as the car's own menu is set
+    property string heard: ""                     // that one: metric, uk, or "" if the car never said it
+    function measure(choice) { chosen = choice; var to = F.units(chosen, heard, conf); F.configure({units: to}); units = to }
+    function listen(then) { reader.read("/opt/garage/data/measure.txt", function(text) { garage.heard = F.heard(text); garage.measure(garage.chosen); if (then) then() }) }
+    Timer { interval: 5000; repeat: true; triggeredOnStart: true; running: garage.shown && garage.read && garage.chosen === "car" && sub.status === Loader.Null; onTriggered: garage.listen() }      // only on the start page: another one would show half of it anew
     function readMods() { reader.json("/tmp/garage/mods.json", function(x) { if (x) garage.mods = x }) }
     function readPrices() { reader.read("/opt/garage/data/prices.csv", function(text) { garage.prices = F.prices(text, garage.conf) }) }
     function readPapers() { reader.read("/opt/garage/data/papers.txt", function(text) { garage.papers = D.read(text) }) }

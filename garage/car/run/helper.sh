@@ -2,13 +2,15 @@
 # helper.sh - does the few things a page of Garage may ask for. A page can start no program: it writes one line into
 # /tmp/garage/request, the guard (garage.sh) sees it within 2 s and starts this script beside itself, one at a time.
 #
-#   request "NUMBER WORDS end"     price KWH LITRE LOST eur|lei|gbp | record on|off | plug off|5..80 | units metric|uk | best clear | design NAME|none | told      only Garage's own files
+#   request "NUMBER WORDS end"     price KWH LITRE LOST eur|lei|gbp | record on|off | plug off|5..80 | units car|metric|uk | best clear | design NAME|none | told      only Garage's own files
 #                                  paper add KIND FIRST LAST KM0 KM1 NAME | paper set ID FIRST LAST KM0 KM1 NAME | paper del ID | paper seen ID STEP STEP
 #                                  mod NN on|off | adjust NN KEY=VALUE ... | before NN            the mods of nac_unchained
 #                                  keep | undo                                                    the question after the restart
 #   marks LIST ... | apply         the old state back: first the marks and the settings (garage.sh start), then the mods' own scripts
 #                                  (guard, when the NAC has started). LIST: changing (cut off in the middle), pending (made, waiting for
 #                                  a restart), asking (the page asked "keep it?", and nobody said yes)
+#
+#   measure                        asks the NAC whether the car's own menu is set to km or miles (guard, now and then)
 #
 # The answer for the page is /tmp/garage/answer.json. Everything that is not on these lists is refused; for the mods the car must
 # stand. A mod is switched the way its author made it: the file DISABLED in its folder, then its own feature-apply.sh. Its settings
@@ -89,12 +91,27 @@ plug() {                                        # below how many % the car asks 
 }
 units() {                                       # how distances, speeds and consumption are shown. unitsfrom: what garage.conf said then; once the installer sends another word there, that one counts (Format.js, units)
     part settings
-    case $1 in metric|uk) ;; *) refuse "Metric or UK?" ;; esac
+    case $1 in car|metric|uk) ;; *) refuse "Car, metric or UK?" ;; esac
     stands; [ $? != 1 ] || refuse "Only while the car stands."
-    from=metric; ! tr -d '\r' <"$G/garage.conf" 2>/dev/null | grep -qxF units=uk || from=uk
+    from=$(tr -d '\r' <"$G/garage.conf" 2>/dev/null | sed -n 's/^units=//p' | tail -n 1); case $from in metric|uk) ;; *) from=car ;; esac
     setting units "$1" unitsfrom $from
     say "units: $1"
-    answer 1 "$([ "$1" = uk ] && echo 'Shown in miles from now on.' || echo 'Shown in kilometres from now on.')"
+    case $1 in car) answer 1 "Shown as in the car's own menu from now on." ;; uk) answer 1 "Shown in miles from now on." ;; *) answer 1 "Shown in kilometres from now on." ;; esac
+}
+measure() {                                     # -> DATA/measure.txt: uk or metric, for the pages. Out of the car's message 0x260: bit 0 is 1 while its units are valid, and only then bit 6 counts: 0 km, 1 miles.
+    case $(sed -n 's/^BUILD_ID=.*NAC_SOC_SYS_\([0-9.]*\)_.*/\1/p' "$R/etc/os-release" 2>/dev/null) in       # the NAC's numbers for the two are others in each firmware: read in SensorFramework
+        44.07.33.32) v=571 m=573 ;;             # and libHMIMasterLib of these two. In another one the same numbers may be anything, so there nobody asks
+        44.06.44.22) v=558 m=560 ;;
+        *) return 1 ;;
+    esac
+    rm -f "$T/measure"                          # garage-ask leaves a zero out: so km is "valid, and no word about miles"
+    "$G/bin/garage-ask" -t 1 -o "$T/measure" $m $v >/dev/null 2>&1 </dev/null
+    valid= miles=0
+    [ ! -s "$T/measure" ] || while read -r n x rest; do case $n in $v) valid=$x ;; $m) miles=$x ;; esac; done <"$T/measure"
+    case $valid$miles in 10) is=metric ;; 11) is=uk ;; *) return 1 ;; esac
+    was=; [ ! -s "$D/measure.txt" ] || read -r was <"$D/measure.txt"
+    [ "$is" = "$was" ] || { put "$D/measure.txt" "$is" && say "the car's own menu says: $is"; } || return 1
+    true >"$T/measured"                         # for the guard: known since this start
 }
 record() {
     part settings
@@ -492,11 +509,12 @@ case $1 in
             *) refuse "Not understood." ;;
         esac ;;
     marks) shift; marks "$@" ;;
+    measure) measure ;;
     apply)
         trap 'rm -f "$T/helping"' EXIT
         [ -s "$T/undo" ] || exit 0
         read -r ids <"$T/undo"; rm -f "$T/undo"
         for n in $ids; do apply "$n" || say "mod $n reports: $why"; at_once "$n" "$(state)"; done
         show ;;
-    *) sed -n '2,15p' "$0"; exit 2 ;;
+    *) sed -n '2,17p' "$0"; exit 2 ;;
 esac
