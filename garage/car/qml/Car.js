@@ -8,11 +8,12 @@
 // like=508 or like=e2008: a sister model with the same battery and motor. What was measured in that one counts for it too; its pictures and seats do not. It counts only for
 // cars that are not in this list. massage=on or off: with massage in its front seats or without, for every car. auto: as the NAC's own coding says (massage_coded, tools/which_car.py), and as in
 // this list as long as that is not known. Without a line massage_coded it is a garage.conf from before: then this list counts first, and massage= only for the others.
-// rear: a second electric motor at the back (4-wheel drive): the 508 PSE, or rear=on in garage.conf of another hybrid. Nothing was measured in a PSE: no scale, mass or percent.
+// rear: a second electric motor at the back (4-wheel drive): the 508 PSE, or rear=on in garage.conf of another hybrid. Nothing was measured in a PSE: no scale or percent.
 // map: how fast its battery can be charged at which % and temperature is known (Charge.js), and the recorder says about how warm it is (reader/cell.h).
 // reach: kWh in 1 % of the battery while driving at 1 degree; with it the range on each kind of road is worked out (Reach.js). Found on 29 December 2026: 11 % for 3.9 kWh, and the car's own
 // range (86 km with 36 % at 15.9 kWh/100 km) says the same.
-// mass: kg with one person in it, about (Peugeot's data sheets). What a climb costs (Format.js, hill).
+// mass: kg with one person in it, about (Peugeot's data sheets; the PSE: car databases, the SW is 25 kg more). What a climb costs (Format.js, hill). First counts the owner's mass_kg, then mass_coded,
+// which the laptop tool writes for the cars it knows by their coding (tools/which_car.py), then this list or that of like=.
 // scale: what the needle of the 508's own power gauge means in kW, because this car does not say its battery's power. The needle shows the share of the full
 // power of the chosen drive mode, so 1 % is worth more in Hybrid (225 hp) than in Electric (110 hp). modes: [needle %, kW], straight lines between them;
 // km: kWh in one km of range won. Worked out from two recorded drives (reports/508 - kW from the needle.md). Without heating, lights and computers.
@@ -20,7 +21,7 @@ var CARS = {
     "508":   {kind: "hybrid",   name: "508 Hybrid", massage: true,  carline: 30, percent: 0.10, mass: 1850,      // carline: number of the car's own pictures, byNumber: take them by that number first (else by what the car's list answers); percent: kWh in 1 % of the battery, about
               scale: {modes: {7: [[0, 0], [100, 32], [200, 77]], 9: [[0, 0], [125, 81], [200, 81]]}, km: 0.18}},
     "e2008": {kind: "electric", name: "e-2008",     massage: false, carline: 25, percent: 0.45, map: true, reach: 0.38, mass: 1640},
-    "508-pse": {kind: "hybrid", name: "508 PSE",    carline: 35, byNumber: true, rear: true},    // 35: the PSE fastback (36 looks like the PSE SW)
+    "508-pse": {kind: "hybrid", name: "508 PSE",    carline: 35, byNumber: true, rear: true, mass: 1940},    // 35: the PSE fastback (36 looks like the PSE SW)
     "508-diesel": {kind: "diesel", name: "508 Diesel"}                                  // the 1.5 BlueHDi. No battery: nothing to measure, and no pictures of its drive
 }
 var NAMES = {petrol: "Petrol", diesel: "Diesel", hybrid: "Hybrid", electric: "Electric", unknown: "Car not known"}
@@ -53,7 +54,7 @@ function of(conf) {
         percent: known && car.percent || 0,            // kWh in 1 % of the battery, until the drives say it
         map: known && !!car.map,                       // what a fast charger can give: the map of the battery
         reach: known && car.reach || 0,                // how far it goes on each kind of road
-        mass: known && car.mass || 0,                  // what a climb costs
+        mass: known && (kg(conf.mass_kg) || kg(conf.mass_coded) || car.mass) || 0,                  // what a climb costs
         massage: known && massage,
         rear: known && !!(car.rear || (!own && k === "hybrid" && conf.rear === "on")),
         carline: known && (told || car.carline) || 0,  // 0: no pictures of its drive
@@ -61,6 +62,7 @@ function of(conf) {
         name: known && car.name || NAMES[k]
     }
 }
+function kg(text) { return /^[1-3][0-9]{3}$/.test(text || "") ? Number(text) : 0 }
 function title(name, k) {                         // "3008-diesel" -> "3008 Diesel", "e208" -> "e-208"
     var words = name.replace(/^e(?=\d)/, "e-").split("-").filter(function(x) { return x && x.toLowerCase() !== k })
     if (words[0] === "e" && /^\d/.test(words[1] || "")) words.splice(0, 2, "e-" + words[1])

@@ -248,8 +248,9 @@ def conf_to_send(car):
 
 
 def set_equipment(car, said):
-    """what the NAC's coding says about the seats and the rear motor -> the car's garage.conf. Not said: what is there stays"""
+    """what the NAC's coding says about the seats, the weight and the rear motor -> the car's garage.conf. Not said: what is there stays"""
     set_seats(car, said.get('massage'))
+    set_weight(car, said)
     coded = said.get('rear')
     if coded and coded != setting(car, 'rear_coded') and may_rear(car):
         set_line(settings_file(car), 'rear_coded', coded)
@@ -265,6 +266,17 @@ def set_seats(car, coded):
         own = setting(car, 'massage')
         print(f"\nMassage in the front seats: {'yes' if coded == 'on' else 'no'}, says the coding."+(f' Your own massage={own} counts.' if own in ('on', 'off') else
               f' The massage tiles go by it. Is that wrong? Then write massage={"off" if coded == "on" else "on"} in {WS/car/"garage.conf"}.'))
+
+
+def set_weight(car, said):
+    """what a car of this kind weighs, about. Not if the owner has gone on with a car that the coding does not name"""
+    found = which_car.car_of(said) if said else {}
+    kg = which_car.weight(said) if said else None
+    if kg and found['kind'] == (DRIVE.get(car) or setting(car, 'powertrain')) and (car not in DRIVE or found['name'] == car) and str(kg) != setting(car, 'mass_coded'):
+        set_line(settings_file(car), 'mass_coded', kg)
+        own = setting(car, 'mass_kg')
+        print(f"\nWeight with one person: about {kg} kg, as a {found['brand']} {found['model']}."+(f' Your own mass_kg={own} counts.' if re.fullmatch('[1-3][0-9]{3}', own) else
+              f' What a climb costs goes by it. Do you know it better? Then write mass_kg= in {WS/car/"garage.conf"}.'))
 
 
 ANCHOR_FIRMWARE = '44.06.44.22'                                 # opened on 30 December 2026 for a 508 PSE: its pages are found by their anchors, not by checksum

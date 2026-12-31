@@ -76,10 +76,13 @@ ok("massage seats: the owner's word, then the coding, then the list", [["508", "
 ok("another hybrid: no massage, no pictures of this car", [has({powertrain: "hybrid"}), Car.of({powertrain: "hybrid"}).carline], ["known engine battery both", 0])
 // the 508 PSE: a car of its own, with a second motor at the back and nothing measured in it
 const pse = Car.of({car: "508-pse", powertrain: "hybrid", massage: "on"}), other = Car.of({car: "3008", powertrain: "hybrid", rear: "on"})
-ok("the PSE", [pse.name, pse.rear, pse.massage, pse.carline, pse.byNumber, pse.scale, pse.mass, pse.percent], ["508 PSE", true, true, 35, true, null, 0, 0])
+ok("the PSE", [pse.name, pse.rear, pse.massage, pse.carline, pse.byNumber, pse.scale, pse.mass, pse.percent], ["508 PSE", true, true, 35, true, null, 1940, 0])
 ok("the NAC's own coding says the pictures", [["508-pse", "36"], ["508", "29"], ["508", ""], ["508", "0"], ["508", "37"], ["508", "x"]].map(x => Car.of({car: x[0], carline: x[1]}).carline).concat(Car.of({car: "3008", powertrain: "hybrid", carline: "27"}).carline, Car.of({car: "3008", carline: "27"}).carline), [36, 29, 30, 30, 30, 30, 27, 0])
 ok("the pictures by number only for the PSE", [Car.of({car: "508"}).byNumber, Car.of({car: "e2008"}).byNumber, Car.of({car: "3008", powertrain: "hybrid"}).byNumber], [false, false, false])
 ok("rear motor: another hybrid with rear=on, not the 508, not an electric one", [other.rear, Car.of({car: "508", rear: "on"}).rear, Car.of({car: "e2008", rear: "on"}).rear, Car.of({car: "3008", powertrain: "petrol", rear: "on"}).rear], [true, false, false, false])
+ok("weight: the owner's word, then the coding, then the list, then the sister", [["508-pse"], ["508-pse", "", "1965"], ["508-pse", "2000", "1965"], ["508-pse", "2,0", "1965"], ["508-pse", "-3"], ["508-pse", "20000"], ["508"], ["e2008"]].map(x => Car.of({car: x[0], mass_kg: x[1], mass_coded: x[2]}).mass)
+    .concat([["", "", "508"], ["", "1835", "508"], ["1700", "1835", "508"], ["", "", ""]].map(x => Car.of({car: "3008", powertrain: "hybrid", mass_kg: x[0], mass_coded: x[1], like: x[2]}).mass), Car.of({car: "3008", mass_kg: "1700"}).mass),
+    [1940, 1965, 2000, 1965, 1940, 1940, 1850, 1640, 1850, 1835, 1700, 0, 0])
 ok("no massage for the PSE unless said", Car.of({car: "508-pse"}).massage, false)
 const diesel = Car.of({car: "508-diesel", powertrain: "diesel"})
 ok("the 508 diesel", [diesel.name, diesel.kind, diesel.fuelOnly, diesel.battery, diesel.massage, diesel.carline], ["508 Diesel", "diesel", true, false, false, 0])

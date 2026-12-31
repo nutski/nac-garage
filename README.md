@@ -369,6 +369,8 @@ In the installer's window it is a step of its own, **Settings**, and you can ope
 - **What Garage shows:** Sport, Settings, Papers, Mods, Adjust, Designs, Break and Hills. A new car starts with *Settings* and *Papers* on.
 - **Values:** the price of a kWh and a litre, after how long a drive ends, the room for saved drives, when the engine counts as cold, where the tile is, the screen, massage.
 
+For what a climb costs Garage needs the car's weight. For the hybrids and electric cars that it knows by their coding it fills it in, about; your own number counts first: `mass_kg=1940` in `garage.conf`, with you in it.
+
 Then **Send to the car**. With commands instead: in the folder you unpacked there is a file `508\garage.conf` (`install` has made it). Open it and change what you want:
 
 ```

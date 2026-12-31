@@ -239,6 +239,28 @@ with tempfile.TemporaryDirectory() as folder:
     code, said, sent = auto({'a/cached.itz': settings(1, 18, 4), 'b/pps.itz': settings(None, None, None, 1)}, b'02:00:00:12:34:77\0')
     ok('auto: the seats out of a second file', (code, 'massage_coded=on' in (new/'c5-aircross-hybrid/garage.conf').read_text(encoding='utf-8').splitlines()), (0, True))
 
+    # ---- the weight: only of a car that the coding names
+    def weight(name, coding, *owner):
+        f = chk/name/'garage.conf'
+        run(chk, name, 'settings')
+        for find, put in owner:
+            text = f.read_text(encoding='utf-8')
+            assert find in text, (name, find)
+            f.write_text(text.replace(find, put), encoding='utf-8')
+        said = check(name, 'install', coding)[0]
+        return [x for x in f.read_text(encoding='utf-8').splitlines() if x.startswith('mass_')], 'Weight with one person' in said
+    ok('the 508 and the e-2008 have theirs in the list', [weight(n, c) for n, c in (('508', (0, 29, 4)), ('e2008', (0, 24, 7)))], [(['mass_kg=', 'mass_coded='], False)]*2)
+    f = chk/'508-pse/garage.conf'
+    f.write_text(re.sub(r'(?m)^mass_coded=.*$', 'mass_coded=', f.read_text(encoding='utf-8')), encoding='utf-8')
+    ok('the PSE SW', weight('508-pse', (0, 35, 4)), (['mass_kg=', 'mass_coded=1965'], True))
+    ok('... said only once', weight('508-pse', (0, 35, 4))[1], False)
+    ok('... the owner knows it better', weight('508-pse', (0, 35, 4), ('mass_kg=', 'mass_kg=2000')), (['mass_kg=2000', 'mass_coded=1965'], False))
+    ok('one motor or two', [weight('mine', (0, 32, 4, 0, x))[0][1] for x in (0, 1)], ['mass_coded=1835', 'mass_coded=1910'])
+    ok('not said which: what is known stays', weight('mine', (0, 32, 4))[0][1], 'mass_coded=1910')
+    ok('a coding that does not fit, or none', [weight('mine', c)[0][1] for c in ((0, 24, 7), (0, 0, 4), None)], ['mass_coded=1910']*3)
+    f = chk/'mine/garage.conf'
+    f.write_text(re.sub(r'(?m)^(mass|rear)_coded=.*$', r'\1_coded=', f.read_text(encoding='utf-8')), encoding='utf-8')
+
     # ---- a motor at the back: the same way. The car gets on or off, never auto
     def rear(name, coding, *owner):
         f = chk/name/'garage.conf'

@@ -33,6 +33,10 @@ CARS = {('Peugeot', 6): ('3008', ENGINE), ('Peugeot', 7): ('5008', ENGINE), ('Pe
         ('Opel', 16): ('Grandland', (*ENGINE, 'hybrid')), ('Opel', 17): ('Grandland GSe', ('hybrid',))}
 OWN = {('508', 'hybrid'): '508', ('508 SW', 'hybrid'): '508', ('508 PSE', 'hybrid'): '508-pse', ('508 PSE SW', 'hybrid'): '508-pse', ('508', 'diesel'): '508-diesel', ('508 SW', 'diesel'): '508-diesel',
        ('e-2008', 'electric'): 'e2008', ('e-208', 'electric'): 'e-208', ('e-C4', 'electric'): 'e-c4'}        # the names that Garage has for them; any other car: model-kind
+# kg with one person in it: the empty weight that car databases give and 75 kg for the driver, about (December 2026). A number: every one of that kind; two: (motor in front only, motor at the back too), None: not known.
+# Trim and equipment change it by some 50 kg. The 508 Hybrid and the e-2008 are not here: theirs is in car/qml/Car.js, as that of the 508 PSE if the coding is not read
+WEIGHT = {('508 PSE', 'hybrid'): 1940, ('508 PSE SW', 'hybrid'): 1965, ('3008', 'hybrid'): (1835, 1910), ('e-208', 'electric'): 1530, ('C5 Aircross', 'hybrid'): 1845, ('DS 7', 'hybrid'): (1810, 1900), ('DS 9', 'hybrid'): (1915, 1985),
+          ('DS 3', 'electric'): 1600, ('Corsa', 'electric'): 1530, ('Mokka', 'electric'): 1600, ('Grandland X', 'hybrid'): (None, 1865), ('Grandland', 'hybrid'): (None, 1865), ('Grandland GSe', 'hybrid'): 1875}
 # on the NAC: the address of its Wi-Fi (it tells one NAC from another), and only those settings files that name the carline or one of EXTRA. 78: there is none
 ASK = f'''cd /Data/mnt-wt/ || exit 78; f=$(find . -name '*.itz' | while read -r x; do ! grep -q -e {KEYS['carline']} -e {SEATS} -e {REAR} "$x" 2>/dev/null || echo "$x"; done); [ -n "$f" ] || exit 78; [ ! -e wifi/node/mac.txt ] || f="wifi/node/mac.txt $f"; tar -cf - $f'''
 
@@ -87,3 +91,10 @@ def car_of(numbers):
     name = OWN.get((model, kind)) or (f'{model.lower().replace(" ", "-")}-{kind}' if model else '')
     pictures = (15 if 11 <= line <= 14 else line+1) if brand == 'Peugeot' and line <= 35 else 0                 # the folder carline_N of the Peugeot pages; the other brands have pages of their own
     return {'model': model, 'kind': kind, 'name': name, 'brand': brand, 'pictures': pictures}
+
+
+def weight(numbers):
+    """kg with one person in it, about, or None. A car that comes with one motor or two only has one if the coding says which it is"""
+    found = car_of(numbers)
+    kg = WEIGHT.get((found['model'], found['kind']))
+    return {'off': kg[0], 'on': kg[1]}.get(numbers.get('rear')) if isinstance(kg, tuple) else kg
