@@ -35,7 +35,7 @@ Item {
         }
         Text1 {
             anchors.right: parent.right; size: 26 * u; color: Style.ambiance.color_info
-            text: !tab.charge ? "" : !tab.charge.on ? "at the cable" : tab.plan.minutes === undefined ? "time until " + tab.target + " %" : tab.plan.least && tab.plan.now < tab.target ? "a fast charger slows down on the way" : tab.full ? "enough for \u2248 " + tab.full + " km at your own pace" : "at the present speed"
+            text: !tab.charge ? "" : !tab.charge.on ? "at the cable" : tab.plan.minutes === undefined ? "time until " + tab.target + " %" : tab.plan.least && tab.plan.now < tab.target ? "a fast charger slows down on the way" : tab.full ? "enough for \u2248 " + tab.full + " " + F.label("km") + " at your own pace" : "at the present speed"
         }
     }
     ChargeCurve { x: 40 * u; y: 176 * u; width: parent.width - 80 * u; height: 300 * u; u: tab.u; charge: tab.charge; plan: tab.plan; target: tab.target }

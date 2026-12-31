@@ -23,14 +23,14 @@ Item {
     readonly property color soft: Style.ambiance.color_info
     readonly property color blue: Style.ambiance.color_power
 
-    Big { x: 40 * u; y: 12 * u; size: 118 * u; small: 34 * u; name: "Range, as the car says it"; value: tab.owner ? F.fixed(tab.owner.v(346)) : F.NONE; unit: "km" }
+    Big { x: 40 * u; y: 12 * u; size: 118 * u; small: 34 * u; name: "Range, as the car says it"; value: tab.owner ? F.fixed(F.distance(tab.owner.v(346))) : F.NONE; unit: F.label("km") }
     Text1 { x: 40 * u; y: 186 * u; size: 34 * u; color: tab.soft; text: "As you drive now" }
-    Text1 { x: 40 * u; y: 222 * u; size: 56 * u; text: tab.now ? "\u2248 " + tab.now.own + " km" : F.NONE }
+    Text1 { x: 40 * u; y: 222 * u; size: 56 * u; text: tab.now ? "\u2248 " + F.unit(tab.now.own, 0, "km") : F.NONE }
     Text1 { x: 300 * u; y: 226 * u; size: 26 * u; color: tab.soft; text: tab.now ? "with " + F.about(tab.now.per, 1, "kWh/100 km") : "" }
     Text1 { x: 300 * u; y: 256 * u; size: 26 * u; color: tab.soft; text: tab.now ? "this and earlier drives" : "" }
     Rectangle { x: 40 * u; y: 304 * u; width: parent.width / 2 - 90 * u; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_3 }
     Text1 { x: 40 * u; y: 318 * u; size: 34 * u; color: tab.soft; text: "Least and most, by road and heating" }
-    Text1 { x: 40 * u; y: 354 * u; size: 56 * u; text: tab.now ? "\u2248 " + tab.now.from + " to " + tab.now.to + " km" : F.NONE }
+    Text1 { x: 40 * u; y: 354 * u; size: 56 * u; text: tab.now ? "\u2248 " + F.fixed(F.distance(tab.now.from)) + " to " + F.unit(tab.now.to, 0, "km") : F.NONE }
     Text1 {                                       // only when there is something to say
         x: 40 * u; y: 446 * u; size: 28 * u; color: tab.soft
         text: tab.past && tab.past.since && tab.past.since.plus > 0 ? T.sinceText(tab.past.since) : tab.last ? "Last charge: " + tab.last.soc0 + " \u2192 " + tab.last.soc1 + " % in " + F.time(tab.last.secs) : ""
@@ -52,7 +52,7 @@ Item {
             readonly property real room: width - start - 190 * u
             Text1 { anchors { right: parent.right; rightMargin: 100 * u } size: 24 * u; color: tab.soft; text: "climate on" }
             Text1 { id: off; anchors.right: parent.right; size: 24 * u; color: tab.soft; text: "off" }
-            Text1 { y: off.baselineOffset - baselineOffset; size: 24 * u; color: tab.soft; text: "\u2248 km" }          // this sign comes from another font, with another line
+            Text1 { y: off.baselineOffset - baselineOffset; size: 24 * u; color: tab.soft; text: "≈ " + F.label("km") }          // this sign comes from another font, with another line
             Repeater {
                 model: tab.roads.length
                 Item {
@@ -62,8 +62,8 @@ Item {
                     Text1 { anchors.verticalCenter: parent.verticalCenter; size: 31 * u; text: parent.r.name }
                     Rectangle { x: lines.start; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, lines.room * parent.r.off / lines.most); height: 26 * u; radius: 3 * u; color: tab.blue; opacity: 0.35 }
                     Rectangle { x: lines.start; anchors.verticalCenter: parent.verticalCenter; width: Math.max(0, lines.room * parent.r.on / lines.most); height: 26 * u; radius: 3 * u; color: tab.blue }
-                    Text1 { anchors { right: parent.right; rightMargin: 100 * u; verticalCenter: parent.verticalCenter } size: 42 * u; text: F.fixed(parent.r.on) }
-                    Text1 { anchors { right: parent.right; verticalCenter: parent.verticalCenter } size: 34 * u; color: tab.soft; text: F.fixed(parent.r.off) }
+                    Text1 { anchors { right: parent.right; rightMargin: 100 * u; verticalCenter: parent.verticalCenter } size: 42 * u; text: F.fixed(F.distance(parent.r.on)) }
+                    Text1 { anchors { right: parent.right; verticalCenter: parent.verticalCenter } size: 34 * u; color: tab.soft; text: F.fixed(F.distance(parent.r.off)) }
                 }
             }
         }
@@ -80,7 +80,7 @@ Item {
             readonly property real most: tab.speeds.length ? tab.speeds[0].km : 1
             readonly property real ground: 392 * u
             Text1 { y: 80 * u; size: 31 * u; text: R.slowerText(tab.slower) }
-            Text1 { y: 122 * u; size: 25 * u; color: tab.soft; text: tab.slower ? "and " + tab.slower.longer + " min longer for 100 km" : "" }
+            Text1 { y: 122 * u; size: 25 * u; color: tab.soft; text: tab.slower ? "and " + tab.slower.longer + " min longer for " + F.unit(100, 0, "km") : "" }
             Repeater {
                 model: tab.speeds.length
                 Item {
@@ -88,13 +88,13 @@ Item {
                     x: (index + 0.5) * fast.width / tab.speeds.length - width / 2
                     width: 58 * u; height: fast.ground
                     Rectangle { id: bar; anchors.bottom: parent.bottom; width: parent.width; height: Math.max(2, 180 * u * parent.s.km / Math.max(1, fast.most)); radius: 3 * u; color: tab.blue; opacity: tab.kept === undefined || tab.kept > 130 || tab.kept === parent.s.speed ? 1 : 0.4 }
-                    Text1 { anchors { horizontalCenter: parent.horizontalCenter; bottom: bar.top; bottomMargin: 6 * u } size: 36 * u; text: F.fixed(parent.s.km) }
-                    Text1 { anchors { horizontalCenter: parent.horizontalCenter; baseline: parent.bottom; baselineOffset: 36 * u } size: 30 * u; text: F.fixed(parent.s.speed) }
+                    Text1 { anchors { horizontalCenter: parent.horizontalCenter; bottom: bar.top; bottomMargin: 6 * u } size: 36 * u; text: F.fixed(F.distance(parent.s.km)) }
+                    Text1 { anchors { horizontalCenter: parent.horizontalCenter; baseline: parent.bottom; baselineOffset: 36 * u } size: 30 * u; text: F.fixed(F.distance(parent.s.speed)) }
                     Text1 { anchors { horizontalCenter: parent.horizontalCenter; baseline: parent.bottom; baselineOffset: 68 * u } size: 24 * u; color: tab.soft; text: F.fixed(parent.s.minutes) }
                 }
             }
             Rectangle { y: fast.ground; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_4 }
-            Text1 { y: 494 * u; size: 25 * u; color: tab.soft; text: "\u2248 km at a steady km/h, below: minutes for 100 km" }
+            Text1 { y: 494 * u; size: 25 * u; color: tab.soft; text: F.uk ? "≈ mi at steady mph, below: minutes for 62 mi" : "\u2248 km at a steady km/h, below: minutes for 100 km" }
         }
         // ---- winter and summer
         Item {
@@ -110,12 +110,12 @@ Item {
                     x: (index + 0.5) * year.width / tab.seasons.length - width / 2
                     width: 74 * u; height: year.ground
                     Rectangle { id: column; anchors.bottom: parent.bottom; width: parent.width; height: Math.max(2, 250 * u * parent.s.km / year.most); radius: 3 * u; color: tab.blue }
-                    Text1 { anchors { horizontalCenter: parent.horizontalCenter; bottom: column.top; bottomMargin: 6 * u } size: 38 * u; text: F.fixed(parent.s.km) }
+                    Text1 { anchors { horizontalCenter: parent.horizontalCenter; bottom: column.top; bottomMargin: 6 * u } size: 38 * u; text: F.fixed(F.distance(parent.s.km)) }
                     Text1 { anchors { horizontalCenter: parent.horizontalCenter; baseline: parent.bottom; baselineOffset: 38 * u } size: 30 * u; color: tab.soft; text: F.unit(parent.s.temp, 0, "\u00b0C") }
                 }
             }
             Rectangle { y: year.ground; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_4 }
-            Text1 { y: 494 * u; size: 25 * u; color: tab.soft; text: "\u2248 km with a full battery, as you drive now, climate on" }
+            Text1 { y: 494 * u; size: 25 * u; color: tab.soft; text: "≈ " + F.label("km") + " with a full battery, as you drive now, climate on" }
         }
     }
 }

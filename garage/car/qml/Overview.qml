@@ -88,7 +88,7 @@ Item {
         Text1 { size: 40 * u; text: tab.rpm === undefined ? F.NONE : tab.rpm > 0 ? F.unit(tab.rpm, 0, "rpm") : "Off" }
         Item { width: 1; height: 4 * u }
         Repeater {
-            model: [["Coolant", 403, "\u00b0C"], ["Oil", 486, "\u00b0C"], ["Fuel", 487, "%"]]
+            model: [["Coolant", 403, "\u00b0C"], ["Oil", 486, "\u00b0C"], ["Fuel", 487, "%"], ["Fuel range", 755, "km"]]
             Row {
                 spacing: 12 * u
                 Text1 { size: 27 * u; color: Style.ambiance.color_info; text: modelData[0] }
@@ -132,7 +132,7 @@ Item {
         Column {
             x: tab.has.reach ? Math.max(145 * u, percent.width + 52 * u) : Math.max(290 * u, percent.width + 193 * u); y: 24 * u
             Text1 { size: 27 * u; text: F.unit(tab.v(346), 0, "km") }
-            Text1 { size: 27 * u; color: Style.ambiance.color_info; text: "range" }
+            Text1 { size: 27 * u; color: Style.ambiance.color_info; text: tab.hybrid ? "EV range" : "range" }
         }
         Item {
             visible: tab.has.reach > 0
@@ -145,7 +145,7 @@ Item {
     Item {                                        // the electric car: how far at least and at most, and what this drive takes
         visible: tab.has.reach > 0
         x: 25 * u; y: 122 * u; width: 350 * u
-        Text1 { size: 34 * u; text: tab.look ? "\u2248 " + tab.look.from + " to " + tab.look.to + " km" : F.NONE }
+        Text1 { size: 34 * u; text: tab.look ? "\u2248 " + F.fixed(F.distance(tab.look.from)) + " to " + F.unit(tab.look.to, 0, "km") : F.NONE }
         Item {
             id: way
             y: 48 * u; width: 330 * u; height: 12 * u

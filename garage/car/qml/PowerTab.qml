@@ -82,7 +82,7 @@ Item {
             }
 
             Big { id: big; x: page.beside; y: 124 * u - size; size: (value.length > 4 ? 94 : 118) * u; small: 46 * u; value: F.levelText(page.live); unit: value === F.NONE ? "" : "%" }
-            Big { anchors.baseline: big.baseline; x: big.x + big.implicitWidth + 2 * u; size: 66 * u; small: 32 * u; value: F.fixed(page.range); unit: value === F.NONE ? "" : "km" }
+            Big { anchors.baseline: big.baseline; x: big.x + big.implicitWidth + 2 * u; size: 66 * u; small: 32 * u; value: F.fixed(F.distance(page.range)); unit: value === F.NONE ? "" : F.label("km") }
             Text1 {
                 x: page.beside; y: 128 * u; size: 24 * u; color: page.soft
                 text: page.level === undefined || !tab.past || !tab.past.one ? "" : F.about(tab.past.look ? tab.past.look.kwh : page.level * tab.past.one, 0, "kWh in it")

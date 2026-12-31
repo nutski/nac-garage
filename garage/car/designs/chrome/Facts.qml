@@ -29,7 +29,7 @@ Item {
     readonly property real part: soc === undefined ? 0 : Math.max(0, Math.min(1, soc / 100))
     readonly property bool low: fuel ? said_(447) === 1 || soc <= 12 : F.low(live)
     readonly property var range: said_(fuel ? 755 : 346)
-    readonly property string rangeText: F.fixed(range)
+    readonly property string rangeText: F.fixed(F.distance(range))
     readonly property var tank: has.engine && !fuel ? said_(755) : undefined
     readonly property var reach: past && past.reach && past.reach[1] > 0 ? past.reach : undefined                     // your own pace: from .. to
     readonly property var roads: past && past.look && past.look.roads ? past.look.roads : []                           // e-2008: {name, on, off}
@@ -57,8 +57,8 @@ Item {
     readonly property string power: cable ? (!charging ? F.NONE : said ? F.fixed(chargeKw) : F.about(chargeKw, chargeKw < 10 ? 1 : 0, "").trim()) : now.text
     readonly property string powerUnit: power === F.NONE ? "" : cable ? "kW" : now.unit
     readonly property string doing: cable ? (charging ? "Charging" : "Charging has ended") : !known ? (stage ? stage.silent : "") : now.doing
-    readonly property int speed: live.speed > 0 ? Math.round(live.speed) : 0
-    readonly property bool moves: speed > 0
+    readonly property int speed: live.speed > 0 ? Math.round(F.distance(live.speed)) : 0
+    readonly property bool moves: live.speed > 0
 
     // ---- the first dial of an instrument panel: the power, or the engine's speed in thousands
     readonly property var rpm: !fuel ? undefined : said_(370) !== undefined ? said_(370) : said_(366)
@@ -74,10 +74,10 @@ Item {
     readonly property bool cold: engine && cool < 60
 
     // ---- this drive
-    readonly property string km: F.fixed(d.km, 1)
-    readonly property string perUnit: fuel ? "l/100 km" : "kWh/100 km"
+    readonly property string km: F.fixed(F.distance(d.km), 1)
+    readonly property string perUnit: fuel ? F.label("l/100 km") : F.label("kWh/100 km")
     readonly property var per100: !moved ? undefined : fuel ? F.litres100(d) : F.per100(d)
-    readonly property string per: !moved ? F.NONE : fuel ? F.fixed(per100, 1) : F.perText(d)
+    readonly property string per: !moved ? F.NONE : fuel ? F.fixed(F.economy(per100, true), 1) : F.perText(d)
     readonly property string litres: F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")
     readonly property var usual: fuel && past && past.drives ? usually(past.drives) : undefined                       // l/100 km of the kept drives
     function usually(all) {
@@ -104,9 +104,9 @@ Item {
     // one thing to say: loud, for a moment, or calm
     readonly property string loud: plug ? "Plug me in \u00b7 " + F.unit(live.soc, 0, "%") : stage && stage.won && !cable ? "Won back in one go: " + stage.won : ""
     readonly property string calm: fuel ? ofEngine : !known ? (stage ? stage.silent : "") : cable ? until : fresh ? Land.greeting(clock) + " \u00b7 " + T.sinceText(past.since) :
-                                   past && past.cost ? past.cost : reach ? "\u2248 " + reach[0] + " to " + reach[1] + (has.reach ? " km, by road and heating" : " km at your own pace") : ""
+                                   past && past.cost ? past.cost : reach ? "\u2248 " + F.fixed(F.distance(reach[0])) + " to " + F.unit(reach[1], 0, "km") + (has.reach ? ", by road and heating" : " at your own pace") : ""
     readonly property string ofEngine: !known ? (stage ? stage.silent : "") : low ? "Little left in the tank" : fresh ? Land.greeting(clock) + (cold ? " \u00b7 the engine is cold" : "") :
-                                       cold ? "The engine is still cold \u00b7 " + F.unit(cool, 0, "\u00b0C") : usual ? "Usually " + F.fixed(usual, 1) + " l/100 km" : ""
+                                       cold ? "The engine is still cold \u00b7 " + F.unit(cool, 0, "\u00b0C") : usual ? "Usually " + F.unit(usual, 1, "l/100 km") : ""
     readonly property string say: loud ? loud : calm
 
     // ---- the minutes of this drive: a new list once a minute. {side, up, down: kW, % or litres an hour, engine: 0..1, metres}
@@ -123,14 +123,14 @@ Item {
         charge.left ? ["The car says", F.time(charge.left * 60) + " left"] : null
     ] : fuel ? [
         ["This drive", F.unit(d.km, 1, "km")],
-        ["l/100 km", per],
+        [F.label("l/100 km"), per],
         [has.fuel, litres],
         ["Engine starts", d.starts === undefined ? F.NONE : String(d.starts)],
         ["Coolant", F.unit(cool, 0, "\u00b0C")],
         cost ? ["Cost, about", cost] : null
     ] : [
         ["This drive", F.unit(d.km, 1, "km")],
-        has.engine ? ["Electric", F.unit(share, 0, "%")] : ["kWh/100 km", per],
+        has.engine ? ["Electric", F.unit(share, 0, "%")] : [F.label("kWh/100 km"), per],
         ["Won back", won],
         has.engine ? ["Petrol", litres] : ["Climate", heat],
         live.cell !== undefined ? ["Battery", F.about(live.cell, 0, "\u00b0C")] : has.both ? ["No petrol for", past && past.free ? T.freeText(past.free) : F.NONE] : null,

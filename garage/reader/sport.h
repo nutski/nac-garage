@@ -10,9 +10,9 @@
  * half a mile, at a standstill, 10 km/h below its highest speed, or when nothing came for a second. 80 to 120 also counts while
  * rolling: from the moment 80 is passed, unless the speed falls below 80 again.
  */
-enum { T50, T100, T80120, QUARTER, HALF, TIMES };
-static const char *const TIME[TIMES] = {"t50", "t100", "t80120", "q", "h"};
-static const double METRES[TIMES] = {0, 0, 0, 402.336, 804.672};
+enum { T50, T100, T80120, MPH30, MPH60, MPH5070, QUARTER, HALF, TIMES };
+static const char *const TIME[TIMES] = {"t50", "t100", "t80120", "mph30", "mph60", "mph5070", "q", "h"};
+static const double METRES[TIMES] = {0, 0, 0, 0, 0, 0, 402.336, 804.672};
 enum { S_WAIT, S_RUN, S_DONE };
 #define BEST_HEAD "# what;seconds;km/h at the end of it;day\n"
 #define GRAVITY 9.80665
@@ -25,7 +25,7 @@ static struct {
     int counter;                   /* the distance counter while it stood, -1 = not seen */
     double start, from, t_first, v_first, top, still_counts;    /* from: the start cannot be earlier */
     double took, end_m;            /* the last real run: seconds (-1 = there was none), metres (-1 = not known) */
-    double t80;                    /* when 80 km/h was passed, -1 = not under way */
+    double t80, t50mph;                    /* when 80 km/h was passed, -1 = not under way */
     struct times now, last, best;
     char day[TIMES][12];
     double past_t[12], past_v[12]; int past;                    /* the last messages, for the force */
@@ -67,7 +67,7 @@ static void sport_open(double t) {                               /* the page was
     int runs = sp.runs;
     struct times now = sp.now;
     memset(&sp, 0, sizeof sp);
-    sp.t = sp.stands = sp.t80 = sp.m = sp.took = sp.end_m = -1; sp.counter = -1;
+    sp.t = sp.stands = sp.t50mph = sp.t80 = sp.m = sp.took = sp.end_m = -1; sp.counter = -1;
     sp.runs = runs; sp.now = now;                                  /* the last results of this start of the NAC are still there */
     if (!runs) no_times(&sp.now);
     sp.last = sp.now;
@@ -109,7 +109,7 @@ static void force(double t, double v) {                          /* speed change
 
 static void sport_message(double t) {                            /* a message with the speed came */
     int counter = seen[F_METRES] ? (int)val[F_METRES] : -1;
-    if (!known(F_SPEED)) { if (sp.state == S_RUN) run_ends(t, 1); sp.t = sp.stands = sp.t80 = -1; sp.past = 0; return; }
+    if (!known(F_SPEED)) { if (sp.state == S_RUN) run_ends(t, 1); sp.t = sp.stands = sp.t50mph = sp.t80 = -1; sp.past = 0; return; }
     double v = speed(), dt = sp.t < 0 ? 99 : t - sp.t, m = -1;
     if (dt < 0) dt = 99;
     force(t, v);
@@ -118,6 +118,14 @@ static void sport_message(double t) {                            /* a message wi
         m = ((counter - sp.counter) & 65535) * 0.1;
         if (m > sp.m + 0.05 || sp.still_counts < 0) sp.still_counts = t;
         else if (v > 10 && t - sp.still_counts > 1) sp.counter = -1, m = -1;      /* it moves, but the counter does not */
+    }
+    /* Independent imperial splits. Input speeds and stored trap speeds stay in km/h. */
+    const double mph = 1.609344;
+    if (v < 50 * mph || dt > 1) sp.t50mph = -1;
+    if (dt <= 1 && sp.v < 50 * mph && v >= 50 * mph) sp.t50mph = between(sp.v, v, 50 * mph, sp.t, t);
+    if (sp.t50mph >= 0 && sp.v < 70 * mph && v >= 70 * mph) {
+        got(MPH5070, between(sp.v, v, 70 * mph, sp.t, t) - sp.t50mph, 70 * mph);
+        sp.t50mph = -1;
     }
     /* 80 to 120, also while rolling */
     if (v < 80 || dt > 1) sp.t80 = -1;
@@ -147,6 +155,11 @@ static void sport_message(double t) {                            /* a message wi
         if (v > sp.top) sp.top = v;
         if (sp.v < 50 && v >= 50 && sp.now.secs[T50] < 0) got(T50, between(sp.v, v, 50, sp.t, t) - sp.start, 50);
         if (sp.v < 100 && v >= 100 && sp.now.secs[T100] < 0) got(T100, between(sp.v, v, 100, sp.t, t) - sp.start, 100);
+        for (int i = MPH30; i <= MPH60; i++) {
+            double target = (i == MPH30 ? 30 : 60) * mph;
+            if (sp.v < target && v >= target && sp.now.secs[i] < 0)
+                got(i, between(sp.v, v, target, sp.t, t) - sp.start, target);
+        }
         for (int i = QUARTER; i <= HALF; i++)
             if (sp.m >= 0 && m >= METRES[i] && sp.now.secs[i] < 0) {
                 double at = between(sp.m, m, METRES[i], sp.t, t);

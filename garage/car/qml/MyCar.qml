@@ -53,7 +53,7 @@ Page {
                 name: page.has.both ? "Hybrid battery" : "Battery"; value: F.levelText(page.live); unit: "%"
             }
             Meter { x: 40 * u; y: 196 * u; width: parent.width / 2 - 100 * u; height: 24 * u; part: (F.level(page.live) || 0) / 100 }
-            Big { x: 40 * u; y: 262 * u; size: 124 * u; small: 36 * u; name: "Electric range"; value: F.fixed(page.v(346)); unit: "km" }
+            Big { x: 40 * u; y: 262 * u; size: 124 * u; small: 36 * u; name: "Electric range"; value: F.fixed(F.distance(page.v(346))); unit: F.label("km") }
             Rectangle { x: Math.round(parent.width / 2) - 10 * u; width: Math.max(1, ScreenInfo.dpiPx(1)); height: parent.height; color: Style.ambiance.color_3 }
             Views { id: views; x: parent.width * 0.5 + 8 * u; y: 6 * u; u: e.u; names: ["Now", "Over the months"] }
             Aging { visible: views.view === 1; x: parent.width * 0.5 + 20 * u; y: 82 * u; width: parent.width - x - 40 * u; height: parent.height - y - 14 * u; u: e.u; past: visible && page.garage ? page.garage.past : null }

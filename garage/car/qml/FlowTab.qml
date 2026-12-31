@@ -101,12 +101,12 @@ Item {
 
     // ---- at the right: the battery first
     Big { id: level; x: tab.beside; y: 124 * u - size; size: (value.length > 4 ? 94 : 118) * u; small: 46 * u; value: tab.levelText; unit: value === F.NONE ? "" : "%" }
-    Big { anchors.baseline: level.baseline; x: level.x + level.implicitWidth + 2 * u; size: 66 * u; small: 32 * u; value: F.fixed(tab.range); unit: value === F.NONE ? "" : "km" }
+    Big { anchors.baseline: level.baseline; x: level.x + level.implicitWidth + 2 * u; size: 66 * u; small: 32 * u; value: F.fixed(F.distance(tab.range)); unit: value === F.NONE ? "" : F.label("km") }
     Text1 {
         readonly property var own: tab.past && tab.range !== undefined ? tab.past.reach : undefined
         readonly property string slower: tab.past ? tab.past.cost : ""                   // on a fast road: what 10 km/h less would give
         x: tab.beside; y: 128 * u; size: 24 * u; color: slower ? Style.ambiance.color_white : tab.soft
-        text: tab.fuel ? "in the tank" : slower ? slower : own ? "\u2248 " + own[0] + " to " + own[1] + (tab.has.reach ? " km, by road and heating" : " km at your own pace") : ""
+        text: tab.fuel ? "in the tank" : slower ? slower : own ? "\u2248 " + F.fixed(F.distance(own[0])) + " to " + F.unit(own[1], 0, "km") + (tab.has.reach ? ", by road and heating" : " at your own pace") : ""
     }
     Named { x: tab.beside; size: 26 * u; colour: tab.soft; y: (tab.heats ? 164 : 196) * u; mark: tab.mark; text: tab.now.doing + (tab.now.more ? " \u00b7 " + tab.now.more : tab.known && tab.live.per100 !== undefined ? " \u00b7 " + (tab.live.about ? "\u2248 " : "") + F.unit(tab.live.per100, 0, "kWh/100 km") : "") }
     Big { x: tab.beside; y: (tab.heats ? 196 : 230) * u; size: (tab.heats ? 66 : 80) * u; small: 32 * u; value: tab.now.text; unit: tab.now.unit }
@@ -126,8 +126,8 @@ Item {
     readonly property string cost: d.moved ? F.costText(F.cost([{start: Date.now() / 1000, used: d.used, back: d.back, byengine: d.byengine, litres: d.litres !== undefined ? d.litres : d.enginesecs > 0 ? undefined : 0, soc0: d.soc0, starts: d.starts}], prices)) : ""
     readonly property var facts: [
         ["This drive", F.unit(d.km, 1, "km")],
-        fuel ? [has.fuel, F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : has.engine ? ["Electric", F.unit(F.electric(d), 0, "%")] : ["kWh per 100 km", d.moved ? F.perText(d) : F.NONE],
-        fuel ? ["Coolant", F.unit(F.value(car, 403), 0, "\u00b0C")] : has.both && d.moved && F.allElectric(d) ? ["kWh per 100 km", F.perText(d)] : has.engine ? ["Petrol", F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : ["Heating so far", full === undefined || d.gauge === undefined ? F.NONE : F.about(full * d.gauge / 100, full * d.gauge < 100 ? 2 : 1, "kWh")],
+        fuel ? [has.fuel, F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : has.engine ? ["Electric", F.unit(F.electric(d), 0, "%")] : [F.label("kWh per 100 km"), d.moved ? F.perText(d) : F.NONE],
+        fuel ? ["Coolant", F.unit(F.value(car, 403), 0, "\u00b0C")] : has.both && d.moved && F.allElectric(d) ? [F.label("kWh per 100 km"), F.perText(d)] : has.engine ? ["Petrol", F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : ["Heating so far", full === undefined || d.gauge === undefined ? F.NONE : F.about(full * d.gauge / 100, full * d.gauge < 100 ? 2 : 1, "kWh")],
         fuel ? ["Engine starts", d.starts === undefined ? F.NONE : String(d.starts)] : has.both ? ["Without petrol", past && past.free ? T.freeText(past.free) : F.NONE] : live.cell !== undefined ? ["Battery", F.about(live.cell, 0, "\u00b0C")] : null,
         live.height !== undefined ? ["Height", F.unit(live.height, 0, "m")] : null,
         ["Outside", F.unit(live.temp, 0, "\u00b0C")],

@@ -1,5 +1,6 @@
 // Digital 80s: everything glows in green and amber. The power as a hill of bars, the speed in large digits, the battery as a stack.
 import QtQuick 2.0
+import "../../qml/Format.js" as F
 import "../../qml"
 
 Item {
@@ -46,7 +47,7 @@ Item {
 
         // ---- speed, or at a cable the battery
         Digits { anchors { right: unit.left; rightMargin: 24 } y: 84; size: 236; cells: 3; lit: art.green; ghost: 0.06; text: f.cable ? (f.soc === undefined ? "--" : String(Math.round(f.soc))) : f.known ? String(f.speed) : "--" }
-        Text1 { id: unit; x: 1650; y: 278; width: 100; size: 40; color: art.green; opacity: 0.8; text: f.cable ? "%" : "km/h" }
+        Text1 { id: unit; x: 1650; y: 278; width: 100; size: 40; color: art.green; opacity: 0.8; text: f.cable ? "%" : F.label("km/h") }
         Text1 { x: 1190; y: 34; size: 30; color: art.green; text: f.cable ? "BATTERY" : "SPEED" }
 
         // ---- battery: ten blocks
@@ -63,7 +64,7 @@ Item {
         // ---- range and what there is to say
         Text1 { x: 1190; y: 372; size: 30; color: art.green; text: "RANGE" }
         Digits { x: 1310; y: 364; size: 104; cells: 3; lit: art.amber; ghost: 0.06; text: f.range === undefined ? "--" : String(Math.round(f.range)) }
-        Text1 { x: 1536; y: 424; size: 34; color: art.amber; opacity: 0.8; text: "km" }
+        Text1 { x: 1536; y: 424; size: 34; color: art.amber; opacity: 0.8; text: F.label("km") }
         Text1 { x: 1190; y: 492; width: 670; elide: Text.ElideRight; size: 28; color: f.loud ? art.blue : art.green; text: f.say }
 
         // ---- the row of windows

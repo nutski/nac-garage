@@ -17,7 +17,7 @@ Item {
     readonly property var told: way ? T.usualOf(way, has.fuelOnly) : undefined                           // {last, usual: {per, secs, temp, n, near}, best, points}
     readonly property color soft: Style.ambiance.color_info
     readonly property color blue: has.fuelOnly ? Style.ambiance.color_orange : Style.ambiance.color_power
-    readonly property string unit: has.fuelOnly ? "l/100 km" : "kWh/100 km"
+    readonly property string unit: has.fuelOnly ? F.label("l/100 km") : F.label("kWh/100 km")
 
     Text1 {
         visible: !tab.way
@@ -55,7 +55,7 @@ Item {
             head: ["", "Usual", "Last"]
             rows: !tab.told ? [] : [
                 [tab.unit, tab.told.usual.per, tab.told.last.per, 1, ""], ["Time", tab.told.usual.secs, tab.told.last.secs, -1, ""], ["Outside", tab.told.usual.temp, tab.told.last.temp, 0, "\u00b0C"]
-            ].map(function(r) { return [r[0]].concat(r.slice(1, 3).map(function(x) { return r[3] < 0 ? F.time(x) : F.unit(x, r[3], r[4]) })) })
+            ].map(function(r) { return [r[0]].concat(r.slice(1, 3).map(function(x) { return r[0] === tab.unit ? F.fixed(F.economy(x, tab.has.fuelOnly), 1) : r[3] < 0 ? F.time(x) : F.unit(x, r[3], r[4]) })) })
         }
         Text1 {
             y: 298 * u; width: parent.width; size: 27 * u; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 12; color: Style.ambiance.color_white
@@ -63,12 +63,12 @@ Item {
         }
         Item {                                    // each time a dot, the last one white, and a line where the usual is
             id: plot
-            readonly property var points: tab.told ? tab.told.points : []
+            readonly property var points: tab.told ? tab.told.points.map(function(x) { return F.economy(x, tab.has.fuelOnly) || 0 }) : []
             readonly property real most: Math.max.apply(null, points.concat([1])) * 1.1
             visible: points.length >= 3
             y: 350 * u; width: parent.width; height: 126 * u
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_4 }
-            Rectangle { visible: !!tab.told && tab.told.usual.per !== undefined; y: visible ? plot.height * (1 - tab.told.usual.per / plot.most) : 0; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: tab.soft; opacity: 0.6 }
+            Rectangle { visible: !!tab.told && tab.told.usual.per !== undefined; y: visible ? plot.height * (1 - (F.economy(tab.told.usual.per, tab.has.fuelOnly) || 0) / plot.most) : 0; width: parent.width; height: Math.max(1, ScreenInfo.dpiPx(1)); color: tab.soft; opacity: 0.6 }
             Repeater {
                 model: plot.points.length
                 Rectangle {

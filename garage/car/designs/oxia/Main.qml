@@ -1,5 +1,6 @@
 // Oxia: a car made of thin lines. The cells in its floor are the battery, the arrows between them and the wheels the energy: to the wheels when it is used, back when it is won.
 import QtQuick 2.0
+import "../../qml/Format.js" as F
 import "../../qml"
 
 Item {
@@ -80,7 +81,7 @@ Item {
         Text1 { x: 60; y: 330; width: 400; wrapMode: Text.WordWrap; maximumLineCount: 2; size: 28; color: f.loud ? art.green : art.soft; text: f.say }
         Text1 { anchors { right: parent.right; rightMargin: 60 } y: 110; size: 30; color: art.soft; text: f.store }
         Big { anchors { right: parent.right; rightMargin: 60 } y: 144; width: implicitWidth; size: 130; small: 44; value: f.socText; unit: f.socUnit }
-        Text1 { anchors { right: parent.right; rightMargin: 60 } y: 268; size: 46; color: art.line; text: f.range === undefined ? "" : f.rangeText + " km" }
+        Text1 { anchors { right: parent.right; rightMargin: 60 } y: 268; size: 46; color: art.line; text: f.range === undefined ? "" : f.rangeText + " " + F.label("km") }
 
         Rectangle { x: 60; y: 590; width: 1800; height: 1; color: art.line; opacity: 0.4 }
         Row {

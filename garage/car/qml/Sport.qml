@@ -94,9 +94,9 @@ Page {
                 id: speed
                 x: 252 * u - width; y: 36 * u
                 size: 150 * u; lineHeight: 0.9
-                text: page.on ? F.fixed(page.s.speed) : F.NONE
+                text: page.on ? F.fixed(F.distance(page.s.speed)) : F.NONE
             }
-            Text1 { x: 266 * u; anchors.baseline: speed.baseline; size: 38 * u; color: Style.ambiance.color_info; text: "km/h" }
+            Text1 { x: 266 * u; anchors.baseline: speed.baseline; size: 38 * u; color: Style.ambiance.color_info; text: F.label("km/h") }
             Cold { y: 160 * u; size: 22 * u; live: page.s; visible: !!page.s.cold || !!page.s.turbo }      // reader/cold.h: also while the engine is off, full pedal starts it
             Text1 {
                 id: word
@@ -111,11 +111,11 @@ Page {
             Text1 { x: parent.end - width; y: 141 * u; size: 30 * u; color: Style.ambiance.color_info; text: page.on && page.s.secs !== undefined ? F.unit(page.s.m, 0, "m") : "" }
 
             Rectangle { y: 203 * u; width: parent.end; height: 12 * u; color: Qt.darker(Style.ambiance.color_1, 2.7) }       // as in Meter.qml
-            Rectangle { y: 203 * u; width: parent.end * Math.max(right_.sweep, page.on ? Math.min(1, page.s.speed / 160) : 0); height: 12 * u; color: Style.ambiance.color_1 }
+            Rectangle { y: 203 * u; width: parent.end * Math.max(right_.sweep, page.on ? Math.min(1, F.distance(page.s.speed) / (F.uk ? 100 : 160)) : 0); height: 12 * u; color: Style.ambiance.color_1 }
             Repeater {
-                model: [50, 80, 100, 120]
+                model: F.uk ? [30, 50, 60, 70] : [50, 80, 100, 120]
                 Item {
-                    x: right_.end * modelData / 160
+                    x: right_.end * modelData / (F.uk ? 100 : 160)
                     Rectangle { x: -width / 2; y: 197 * u; width: Math.max(2, 3 * u); height: 24 * u; color: Style.ambiance.color_white }
                     Text1 { x: -width / 2; y: 225 * u; size: 23 * u; color: Style.ambiance.color_info; text: modelData }
                 }
@@ -125,7 +125,7 @@ Page {
             Text1 { x: 380 * u - width; y: 279 * u; size: 25 * u; color: Style.ambiance.color_info; text: page.s.state === "run" ? "THIS RUN" : "LAST RUN" }
             Text1 { x: parent.end - width; y: 279 * u; size: 25 * u; color: Style.ambiance.color_info; text: "BEST" }
             Repeater {
-                model: [["t50", "0\u201350", 0], ["t100", "0\u2013100", 0], ["t80120", "80\u2013120", 0], ["q", "\u00bc mile", 402], ["h", "\u00bd mile", 805]]
+                model: (F.uk ? [["mph30", "0–30", 0], ["mph60", "0–60", 0], ["mph5070", "50–70", 0], ["q", "\u00bc mile", 402], ["h", "\u00bd mile", 805]] : [["t50", "0\u201350", 0], ["t100", "0\u2013100", 0], ["t80120", "80\u2013120", 0], ["q", "\u00bc mile", 402], ["h", "\u00bd mile", 805]])
                 Item {
                     id: line
                     y: (313 + 49 * index) * u; width: right_.end; height: 49 * u
@@ -155,7 +155,7 @@ Page {
             visible: shown
             title: "Times and best values"
             text: {
-                var lines = [["t50", "0\u201350"], ["t100", "0\u2013100"], ["t80120", "80\u2013120"], ["q", "\u00bc mile"], ["h", "\u00bd mile"]].filter(function(x) { return page.best[x[0]] })
+                var lines = (F.uk ? [["mph30", "0–30"], ["mph60", "0–60"], ["mph5070", "50–70"], ["q", "\u00bc mile"], ["h", "\u00bd mile"]] : [["t50", "0\u201350"], ["t100", "0\u2013100"], ["t80120", "80\u2013120"], ["q", "\u00bc mile"], ["h", "\u00bd mile"]]).filter(function(x) { return page.best[x[0]] })
                     .map(function(x) { var b = page.best[x[0]]; return x[1] + ": " + b[0].toFixed(2) + " s (" + b[b.length - 1] + ")" })
                 return "A run starts by itself when the car moves off after a second at a standstill. Speed and distance come from the car, 20 times a second; the moments between are calculated.\n" + (lines.length ? "Best: " + lines.join(" \u00b7 ") : "There are no best values yet.")
             }

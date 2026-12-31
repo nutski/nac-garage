@@ -144,8 +144,8 @@ Item {
             anchors.baseline: number.baseline
             x: sign.x + (art.electric || art.fuel ? 0 : sign.width + 14 * art.u)
             size: (art.broad ? 104 : 72) * art.u; small: (art.broad ? 46 : 34) * art.u
-            value: art.electric || art.fuel ? F.fixed(art.range) : F.levelText(art.live)
-            unit: value === F.NONE ? "" : art.electric || art.fuel ? "km" : "%"
+            value: art.electric || art.fuel ? F.fixed(F.distance(art.range)) : F.levelText(art.live)
+            unit: value === F.NONE ? "" : art.electric || art.fuel ? F.label("km") : "%"
         }
         Row {
             id: says
@@ -202,7 +202,7 @@ Item {
                 x: number.x; y: art.line + (art.electric ? 52 : 20) * art.u
                 size: (art.broad ? 28 : 24) * art.u
                 readonly property string slower: art.past ? art.past.cost : ""             // on a fast road: what 10 km/h less would give
-                text: !visible ? "" : slower ? slower : "\u2248 " + ahead.own[0] + " to " + ahead.own[1] + (art.has.reach ? " km, by road and heating" : " km at your own pace")
+                text: !visible ? "" : slower ? slower : "\u2248 " + F.fixed(F.distance(ahead.own[0])) + " to " + F.unit(ahead.own[1], 0, "km") + (art.has.reach ? ", by road and heating" : " at your own pace")
             }
             Text1 {
                 visible: !!art.has.engine
@@ -268,7 +268,7 @@ Item {
                 Text1 {
                     anchors.right: parent.right; size: 26 * art.u; color: art.soft
                     readonly property var pace: art.past ? art.past.pace : undefined
-                    text: cable.plan.least ? "a fast charger slows down on the way" : pace ? "enough for \u2248 " + F.fixed(cable.target * pace.one) + " km at your own pace" : ""
+                    text: cable.plan.least ? "a fast charger slows down on the way" : pace ? "enough for \u2248 " + F.fixed(F.distance(cable.target * pace.one)) + " " + F.label("km") + " at your own pace" : ""
                 }
             }
         }
@@ -336,16 +336,16 @@ Item {
         charge.left ? ["The car itself says", F.time(charge.left * 60) + " left"] : null
     ].filter(function(x) { return x }) : fuel ? [
         ["This drive", F.unit(d.km, 1, "km")],
-        ["l/100 km", d.moved ? F.fixed(F.litres100(d), 1) : F.NONE],
+        [F.label("l/100 km"), d.moved ? F.fixed(F.economy(F.litres100(d), true), 1) : F.NONE],
         [has.fuel, F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")],
         ["Engine starts", d.starts === undefined ? F.NONE : String(d.starts)],
         ["Coolant", F.unit(stage ? F.value(stage.car, 403) : undefined, 0, "\u00b0C")],
         cost ? ["Cost, about", cost] : null
     ].filter(function(x) { return x }) : [
         ["This drive", F.unit(d.km, 1, "km")],
-        has.engine ? ["Electric", F.unit(F.electric(d), 0, "%")] : ["kWh per 100 km", d.moved ? F.perText(d) : F.NONE],
+        has.engine ? ["Electric", F.unit(F.electric(d), 0, "%")] : [F.label("kWh per 100 km"), d.moved ? F.perText(d) : F.NONE],
         ["Won back", d.back !== undefined ? F.least(d, 1) + F.unit(d.back, 1, "kWh") : F.unit(d.won, 1, "km")],
-        has.both && d.moved && F.allElectric(d) ? ["kWh per 100 km", F.perText(d)] : has.engine ? ["Petrol", F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : ["Heating and climate", F.splitNow(live).heat !== undefined ? F.about(F.splitNow(live).heat, 1, "kW") : F.unit(live.gauge, 0, "%")],
+        has.both && d.moved && F.allElectric(d) ? [F.label("kWh per 100 km"), F.perText(d)] : has.engine ? ["Petrol", F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : ["Heating and climate", F.splitNow(live).heat !== undefined ? F.about(F.splitNow(live).heat, 1, "kW") : F.unit(live.gauge, 0, "%")],
         has.both ? ["Without petrol", past && past.free ? T.freeText(past.free) : F.NONE] : null,
         live.cell !== undefined && broad ? ["Battery", F.about(live.cell, 0, "\u00b0C")] : null,
         live.cell !== undefined && live.soc < 100 && broad ? ["Fast charger now", F.about(C.power(live.soc, live.cell), 0, "kW")] : null,
