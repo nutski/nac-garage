@@ -34,6 +34,7 @@ function of(conf) {
     var k = kind(conf), known = k !== "unknown", own = CARS[conf.car], twin = CARS[conf.like]
     var car = own ? own : twin && twin.kind === k ? {scale: twin.scale, percent: twin.percent, map: twin.map, reach: twin.reach, mass: twin.mass} : {}
     if (!own) car.name = /^[a-z0-9-]+$/.test(conf.car || "") ? title(conf.car, k) : ""
+    var told = /^([1-9]|[12]\d|3[0-6])$/.test(conf.carline || "") ? +conf.carline : 0              // the NAC's own coding, read by the laptop tool (tools/which_car.py): the PSE SW is 36
     var massage = own && own.massage !== undefined ? own.massage : conf.massage === "on"           // the car's own answer, else the owner's
     return {
         kind: k,
@@ -53,7 +54,7 @@ function of(conf) {
         mass: known && car.mass || 0,                  // what a climb costs
         massage: known && massage,
         rear: known && !!(car.rear || (!own && k === "hybrid" && conf.rear === "on")),
-        carline: known && car.carline || 0,            // 0: no pictures of its drive
+        carline: known && (told || car.carline) || 0,  // 0: no pictures of its drive
         byNumber: known && !!car.byNumber,
         name: known && car.name || NAMES[k]
     }

@@ -65,6 +65,8 @@ With 2.2 in the parked car, the head unit answered the question for the last kno
 
 The **508 PSE** has been a car of its own since 2.6, the **508 1.5 diesel** since 2.7: in the installer's window pick *Peugeot 508 PSE* or *Peugeot 508 1.5 diesel*, in commands write `508-pse` or `508-diesel`.
 
+**The car's screen can say it.** In the installer's window press **Find my car**, in commands write `.\garage.cmd auto`. It reads the NAC's own coding (zone 2108: brand, carline and what drives the car; not the VIN), then chooses the car or makes its folder, with the number of its own pictures. It only reads. It knows the 508, 208, 2008, 3008 and 5008 with NAC Wave 4, and some cars of Citroën, DS and Opel. If the coding is missing or not in the list, it says so and you choose yourself. Which battery and motor a hybrid or electric car has is not in the coding: `like=` stays yours to write. **Not tried in a car yet:** please check that it names the right one.
+
 Since 2.3 the installer takes **any car with NAC Wave 4 and firmware 44.07.33.32 or 44.06.44.22**. You choose a name for your car and say once what drives it:
 
 ```
@@ -321,7 +323,7 @@ More about it: [vp2-camera/README.md](vp2-camera/README.md).
 
 ### Step 5: Garage
 
-**With buttons.** Double-click **`Garage Installer.cmd`** in the folder `garage`. It asks which car, connects, makes the backup of step 2 if there is no fresh one, installs, tells you when to restart, and asks at the end whether to keep it.
+**With buttons.** Double-click **`Garage Installer.cmd`** in the folder `garage`. It asks which car (**Find my car** reads it from the car's screen), connects, makes the backup of step 2 if there is no fresh one, installs, tells you when to restart, and asks at the end whether to keep it.
 
 ![The installer, from choosing the car to the finished installation](pictures/garage-installer.gif)
 
@@ -400,6 +402,7 @@ In the folder `garage`. `try`, `install`, `back` and `uninstall` say what they w
 
 | Command | What it does |
 |---|---|
+| `.\garage.cmd auto` | asks the connected NAC which car it is in and writes that car's `garage.conf` on the PC. Only reads on the NAC |
 | `.\garage.cmd 3008 new petrol` | makes the folder and the settings for a car that Garage does not know, on the PC only |
 | `.\garage.cmd 508 status` | what is there and how it is doing. Reads only |
 | `.\garage.cmd 508 try` | shows Garage from the NAC's memory. Gone after a restart |
@@ -439,7 +442,7 @@ Open an [issue](../../issues) with your car, the firmware, the output of `.\gara
 | `garage/car` | what goes onto the NAC: pages (QML), the designs, the reader and its three helpers, start scripts, the recovery |
 | `garage/reader` | source of the reader and its helpers (C). `garage/tools/build.sh` compiles it with zig |
 | `garage/design/shared` | the shared parts of the designs; `garage/tools/make_designs.py` copies them into each one |
-| `garage/tools` | `window.py`, the installer's window; `garage.py`, which is behind it and behind `garage.cmd`, and `make_pages.py`, which adds the tile to a copy of your NAC's own page |
+| `garage/tools` | `window.py`, the installer's window; `garage.py`, which is behind it and behind `garage.cmd`, `which_car.py`, the cars by the NAC's coding, and `make_pages.py`, which adds the tile to a copy of your NAC's own page |
 | `garage/versions` | the earlier versions, for `back` and, for example, `install 2.4` |
 | `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
 | `vp2-camera` | mod 28 |

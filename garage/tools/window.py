@@ -92,7 +92,7 @@ def chosen(car):
 # ---- without the window ----
 def plain(text):
     """the commands in garage.py's sentences -> the names of the buttons here"""
-    for find, put in ((r'Take another name for yours: \S*garage\.cmd (\S+) new \w+', r'Take another name for yours, like \1.'), (r'First make a new one: .*? backup\b', 'Please make a new one first.'), (r'It comes first: .*? backup\b', 'Please make it first.'), (r'choose one with: .*$', ''),
+    for find, put in ((r'Say it yourself then: .*$', 'Please choose it yourself.'), (r'Take another name for yours: \S*garage\.cmd (\S+) new \w+', r'Take another name for yours, like \1.'), (r'First make a new one: .*? backup\b', 'Please make a new one first.'), (r'It comes first: .*? backup\b', 'Please make it first.'), (r'choose one with: .*$', ''),
                       (r'[^\s:]*garage\.cmd [\w-]+ on\b', '\u201cKeep it\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ try-end\b', '\u201cEnd the trial\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ status\b', '\u201cLook again\u201d'),
                       (r'[^\s:]*garage\.cmd [\w-]+ rescue undo\b', '\u201cMods on again\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ try\b', '\u201cOnly try it\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ back\b', '\u201cGo back\u201d'),
                       (r'[^\s:]*garage\.cmd [\w-]+ uninstall\b( all)?', '\u201cTake it off\u201d'), (r'[^\s:]*mods\.cmd [\w-]+ status\b', 'the mods')):
@@ -262,6 +262,7 @@ class Window:
         self.root.resizable(False, False)
         self.root.protocol('WM_DELETE_WINDOW', self.close)
         self.new = (G.APP/'VERSION').read_text(encoding='utf-8').strip()
+        self.finding = False                                      # "Find my car" was pressed: once connected, the car's screen is asked
         self.car, self.nac, self.state, self.page, self.aim = car, None, None, '', ''      # aim: an older version that was gone back to on purpose
         self.job, self.then, self.said, self.note, self.good, self.events, self.closing = None, None, '', '', True, queue.Queue(), False
         self.form, self.side_of_settings = None, 'pages'
@@ -395,10 +396,35 @@ class Window:
 
     def page_car(self):
         self.title('Which car is it?', f'Garage is for the NAC Wave 4 screen with firmware 44.07.33.32 or 44.06.44.22. On any other it stops and changes nothing.')
+        f = self.row()
+        self.button(f, 'Find my car', self.find, side='left')
+        self.button(f, 'Another car \u2026', self.another, big=False, side='left')
         for name, words in cars():
             words += f' \u00b7 {MOTORS[name]}' if name in MOTORS else ''
-            self.button(self.body, words, lambda n=name: self.choose(n), big=False).configure(font=self.font(20), width=44, anchor='w', bg=BLUE if name == self.car else CARD)
-        self.button(self.body, 'Another car \u2026', self.another, big=False)
+            self.button(self.body, words, lambda n=name: self.choose(n), big=False, pady=(0, self.px(6))).configure(font=self.font(20), width=44, anchor='w', pady=self.px(4), bg=BLUE if name == self.car else CARD)
+
+    def find(self):
+        """the car's screen says which car it is (garage.cmd auto); connects first"""
+        if self.may():
+            self.finding = True
+            self.connect()
+
+    def ask_car(self):
+        def then(code, text):
+            name = re.search(r'^Its name here: (\S+)$', text, re.M)
+            if code or not name:
+                self.nac = None if 'NO CONNECTION' in text else self.nac
+                return self.go('car', reason(text), False)
+            if name[1] != self.car:
+                self.state = self.form = None
+                self.aim = ''
+            self.car = name[1]
+            is_ = re.search(r'^(This is a .*)$', text, re.M)[1]
+            if G.backups(self.car):
+                return self.status()
+            more = ' If its battery and motor are those of the 508 or the e-2008, write that into its garage.conf (like=).' if 'write like=' in text else ''
+            self.go('backup', f'{is_}{more} Not yours? Go back to the first step and choose it yourself.')
+        self.command([], 'Asking the car\'s screen which car it is in', then, line=self.python_line('auto'))
 
     def choose(self, car):
         if not self.may():
@@ -492,6 +518,10 @@ class Window:
 
     def found(self, nac, wrong, page):
         self.job, self.nac = None, nac
+        finding, self.finding = self.finding, False
+        if finding:
+            self.state = None
+            return self.ask_car() if nac else self.go('car', wrong, False)
         if not nac:
             self.state = None
             return self.go('connect', wrong, False)
@@ -736,12 +766,15 @@ class Window:
         self.go('connect', 'Please connect to the car first.', False)
         return False
 
+    def python_line(self, *words):
+        python = Path(sys.executable).with_name('python.exe')    # with pythonw.exe there would be no output
+        return [str(python if python.exists() else sys.executable), '-I', '-u', '-X', 'utf8', str(HERE/'garage.py'), *words]
+
     def command(self, words, doing, then, line=None, more=''):
         if not self.may():
             return
-        python = Path(sys.executable).with_name('python.exe')    # with pythonw.exe there would be no output
         self.then, self.doing, self.more = then, doing, more
-        self.job = Job(line or [str(python if python.exists() else sys.executable), '-I', '-u', '-X', 'utf8', str(HERE/'garage.py'), self.car, *words], {**os.environ, 'GARAGE_WINDOW': '1', **({'NAC_ADDRESS': self.nac} if self.nac else {})}, self.events)
+        self.job = Job(line or self.python_line(self.car, *words), {**os.environ, 'GARAGE_WINDOW': '1', **({'NAC_ADDRESS': self.nac} if self.nac else {})}, self.events)
         self.waiting(doing, more)
         self.job.start()
 

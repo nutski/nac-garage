@@ -1,6 +1,8 @@
 """laptop_test.py - what garage.cmd (tools/garage.py) refuses and sends. A stand-in takes the place of ssh: no NAC, no car, no network."""
+import io
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -14,9 +16,35 @@ from pathlib import Path
 log = Path(os.environ["FAKE_LOG"])
 sent = sys.stdin.buffer.read()
 log.write_bytes((log.read_bytes() if log.exists() else b"") + sys.argv[-1].encode() + b"\\n---\\n" + sent[:4000] + b"\\n===\\n")
-sys.stdout.buffer.write(("garage-connected\\n" + os.environ.get("FAKE_SAYS", "")).encode()); sys.stdout.flush(); sys.exit(int(os.environ.get("FAKE_CODE", "0")))
+sys.stdout.buffer.write(("garage-connected\\n" + os.environ.get("FAKE_SAYS", "")).encode() + (Path(os.environ["FAKE_FILE"]).read_bytes() if "FAKE_FILE" in os.environ else b"")); sys.stdout.flush(); sys.exit(int(os.environ.get("FAKE_CODE", "0")))
 '''
+sys.path.insert(0, str(TOOL.parent))
+sys.dont_write_bytecode = True
+import which_car as W                                            # noqa: E402
 checks = failed = 0
+
+
+def settings(brand, carline, energy):
+    """a settings file as the NAC's libpers_common.so makes it"""
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+        c = sqlite3.connect(Path(folder)/'x')
+        c.execute('CREATE TABLE IF NOT EXISTS LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
+        for key, value in {**{f'ERG_OTHER_{n}': n for n in range(200)}, W.KEYS['brand']: brand, W.KEYS['carline']: carline, W.KEYS['energy']: energy}.items():
+            if value is not None:
+                c.execute('INSERT OR REPLACE INTO LocalDB (ResourceID, DataSize, Data) VALUES(?, 1, ?)', ('/node/'+key, bytes([value])))
+        c.commit()
+        c.close()
+        return (Path(folder)/'x').read_bytes()
+
+
+def packed(files, mark, top='./'):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w') as tar:
+        for name, d in {('wifi/node/mac.txt' if top else 'Data/mnt-wt/wifi/node/mac.txt'): mark, **{top+n: d for n, d in files.items()}}.items():
+            i = tarfile.TarInfo(name)
+            i.size = len(d)
+            tar.addfile(i, io.BytesIO(d))
+    return out.getvalue()
 
 
 def ok(name, is_, should):
@@ -100,6 +128,56 @@ with tempfile.TemporaryDirectory() as folder:
         ok(f'{words} is refused', (code, sent, sorted(f.as_posix() for f in ws.rglob('*') if f.name != 'sent.log') == [f for f in before if not f.endswith('sent.log')]), (1, '', True))
     for name in ('../x', 'a b', '-x', 'x'*24, '3008;reboot', 'c:'):
         ok(f'{name!r} is no name', (run(ws, name, 'new', 'petrol')[0], (ws/name).exists() if name not in ('c:', '../x') else False), (2, False))
+
+    # ---- which car is it: the NAC's coding says it
+    for coding, should in (((0, 29, 4), ('508', 'hybrid', 30)), ((0, 28, 4), ('508', 'hybrid', 29)), ((0, 34, 4), ('508-pse', 'hybrid', 35)), ((0, 35, 4), ('508-pse', 'hybrid', 36)), ((0, 24, 7), ('e2008', 'electric', 25)),
+                           ((0, 20, 3), ('508-diesel', 'diesel', 21)), ((0, 20, 0), ('508-petrol', 'petrol', 21)), ((0, 25, 7), ('e-208', 'electric', 26)), ((0, 26, 4), ('3008-hybrid', 'hybrid', 27)), ((0, 6, 3), ('3008-diesel', 'diesel', 7)),
+                           ((5, 7, 7), ('corsa-electric', 'electric', 0)), ((2, 10, 4), ('ds-7-hybrid', 'hybrid', 0)),
+                           ((0, 29, 0), ('', 'petrol', 30)), ((0, 29, 6), ('', '', 30)), ((0, 24, 0), ('', 'petrol', 25)), ((0, 0, 0), ('', 'petrol', 1)), ((0, 200, 4), ('', 'hybrid', 0)), ((9, 29, 4), ('', 'hybrid', 0)), ((1, 29, 4), ('', 'hybrid', 0)), ((0, 12, 0), ('', 'petrol', 15))):
+        c = W.car_of(dict(zip(('brand', 'carline', 'energy'), coding)))
+        ok(f'coding {coding}', (c['name'], c['kind'], c['pictures']), should)
+    ok('every name can be a folder, and fits what Garage knows of it', [n for (b, l), (m, kinds) in W.CARS.items() for k in kinds for n in [W.car_of({'brand': W.BRANDS.index(b), 'carline': l, 'energy': {v: e for e, v in W.KIND.items()}[k]})['name']]
+        if not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,22}', n) or {'508': 'hybrid', '508-pse': 'hybrid', '508-diesel': 'diesel', 'e2008': 'electric'}.get(n, k) != k], [])
+    new = ws/'auto'
+    new.mkdir()
+
+    def auto(files, mark=b'02:00:00:12:34:99\0', at=new, code='0'):
+        (ws/'sent.tar').write_bytes(packed(files, mark))
+        return run(at, 'auto', GARAGE_TEST_SSH=str(ws/'fake.py'), FAKE_FILE=str(ws/'sent.tar'), FAKE_CODE=code)
+    line = lambda name, at=new: [x for x in (at/name/'garage.conf').read_text(encoding='utf-8').splitlines() if re.match('(car|powertrain|carline|like)=', x)]
+    code, said, sent = auto({'shared/public/cached.itz': settings(0, 35, 4)})
+    ok('auto: the PSE SW, with its own pictures', (code, 'Its name here: 508-pse' in said, line('508-pse')), (0, True, ['car=508-pse', 'powertrain=hybrid', 'like=', 'carline=36']))
+    ok('auto: it only reads', (bool(re.search(r'\b(rm|mv|cp|mount|systemctl|dd|sed|kill)\b|>(?!/dev/null)', sent.split('---')[0])), sent.count('===')), (False, 1))
+    code, said, sent = auto({'shared/public/cached.itz': settings(0, 26, 4)})
+    ok('auto: another car', (code, 'Its name here: 3008-hybrid' in said, 'like=508' in said, line('3008-hybrid')), (0, True, True, ['car=3008-hybrid', 'powertrain=hybrid', 'like=', 'carline=27']))
+    f = new/'3008-hybrid/garage.conf'
+    f.write_text(f.read_text(encoding='utf-8').replace('\nlike=\n', '\nlike=508\n').replace('\nstand_minutes=10\n', '\nstand_minutes=15\n'), encoding='utf-8')
+    code, said, sent = auto({'shared/public/cached.itz': settings(0, 26, 4)})
+    ok('auto, once more: the owner\'s settings stay', (code, 'Its name here: 3008-hybrid' in said, line('3008-hybrid')[2], '\nstand_minutes=15\n' in f.read_text(encoding='utf-8')), (0, True, 'like=508', True))
+    (new/'3008-hybrid/backup').mkdir()
+    (new/'3008-hybrid/backup/nac-backup-1.tar').write_bytes(packed({}, b'02:00:00:12:34:11\0', ''))
+    code, said, sent = auto({'shared/public/cached.itz': settings(0, 26, 4)})
+    ok('auto: a second car of the same model', (code, 'Its name here: 3008-hybrid-2' in said, line('3008-hybrid')[2]), (0, True, 'like=508'))
+    run(new, 'ours', 'new', 'hybrid'); (new/'ours/backup').mkdir()
+    (new/'ours/backup/nac-backup-1.tar').write_bytes(packed({}, b'02:00:00:12:34:22\0', ''))
+    code, said, sent = auto({'shared/public/cached.itz': settings(0, 26, 4)}, b'02:00:00:12:34:22\0')
+    ok('auto: a name that the owner gave it stays', (code, 'Its name here: ours' in said, line('ours')[-1]), (0, True, 'carline=27'))
+    (new/'508-pse/backup').mkdir()
+    (new/'508-pse/backup/nac-backup-1.tar').write_bytes(packed({}, b'02:00:00:12:34:11\0', ''))
+    code, said, sent = auto({'shared/public/cached.itz': settings(0, 34, 4)})
+    ok('auto: the backup is of another PSE', (code, 'is of another NAC' in said, line('508-pse')[-1]), (1, True, 'carline=36'))
+    good = settings(0, 24, 7)
+    code, said, sent = auto({'a/cached.itz': good, 'b/wt.itz': good})
+    ok('auto: two files that say the same', (code, 'Its name here: e2008' in said, line('e2008')), (0, True, ['car=e2008', 'like=', 'carline=25']))
+    before = sorted(f.as_posix() for f in new.rglob('*'))
+    for name, files in (('two files that do not agree', {'a/cached.itz': good, 'b/wt.itz': settings(0, 29, 4)}), ('one number is missing', {'a/cached.itz': settings(0, 24, None)}), ('damaged', {'a/cached.itz': good[:3000]}),
+                        ('no database', {'a/cached.itz': b'x'*5000}), ('nothing', {}), ('a car that is not in the list', {'a/cached.itz': settings(0, 0, 0)}), ('carline and drive do not fit', {'a/cached.itz': settings(0, 24, 3)})):
+        code, said, sent = auto(files)
+        ok(f'auto, {name}: nothing is guessed', (code, 'Nothing was changed' in said, 'Say it yourself' in said, 'Traceback' in said), (1, True, True, False))
+    code, said, sent = run(new, 'auto', GARAGE_TEST_SSH=str(ws/'fake.py'), FAKE_CODE='78')
+    ok('auto: the NAC has no such settings', (code, 'does not say clearly' in said), (1, True))
+    ok('... and nothing was written', sorted(f.as_posix() for f in new.rglob('*') if f.name != 'sent.log') == [f for f in before if not f.endswith('sent.log')], True)
+    ok('"auto" is no name for a car', (run(new, 'auto', 'new', 'petrol')[0], (new/'auto').exists()), (2, False))
 
     # ---- the recovery
     for words, reached in ((('rescue',), ('rescue.sh acted; sh /opt/garage-rescue/rescue.sh status',)), (('rescue', 'watch'), ('rescue.sh mode watch',)), (('rescue', 'ON'), ('rescue.sh mode on',)),

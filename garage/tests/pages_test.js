@@ -74,6 +74,7 @@ ok("another hybrid: no massage, no pictures of this car", [has({powertrain: "hyb
 // the 508 PSE: a car of its own, with a second motor at the back and nothing measured in it
 const pse = Car.of({car: "508-pse", powertrain: "hybrid", massage: "on"}), other = Car.of({car: "3008", powertrain: "hybrid", rear: "on"})
 ok("the PSE", [pse.name, pse.rear, pse.massage, pse.carline, pse.byNumber, pse.scale, pse.mass, pse.percent], ["508 PSE", true, true, 35, true, null, 0, 0])
+ok("the NAC's own coding says the pictures", [["508-pse", "36"], ["508", "29"], ["508", ""], ["508", "0"], ["508", "37"], ["508", "x"]].map(x => Car.of({car: x[0], carline: x[1]}).carline).concat(Car.of({car: "3008", powertrain: "hybrid", carline: "27"}).carline, Car.of({car: "3008", carline: "27"}).carline), [36, 29, 30, 30, 30, 30, 27, 0])
 ok("the pictures by number only for the PSE", [Car.of({car: "508"}).byNumber, Car.of({car: "e2008"}).byNumber, Car.of({car: "3008", powertrain: "hybrid"}).byNumber], [false, false, false])
 ok("rear motor: another hybrid with rear=on, not the 508, not an electric one", [other.rear, Car.of({car: "508", rear: "on"}).rear, Car.of({car: "e2008", rear: "on"}).rear, Car.of({car: "3008", powertrain: "petrol", rear: "on"}).rear], [true, false, false, false])
 ok("no massage for the PSE unless said", Car.of({car: "508-pse"}).massage, false)

@@ -1,4 +1,5 @@
 """garage.cmd CAR COMMAND  - brings Garage from this PC to the car's NAC, over the board's Wi-Fi.
+garage.cmd auto         - asks the connected NAC which car it is coded for, and writes that car's garage.conf on this PC (changes nothing on the NAC)
 
   status            what is there, and how it is doing                      (changes nothing)
   data              copies the kept drives to this PC                       (changes nothing)
@@ -19,7 +20,7 @@
 
 CAR is 508 (508 Hybrid), e2008 or a name of your own for any other car, like 3008 or 208-diesel. Tell it once what drives that car:
   .\\garage.cmd 3008 new petrol         petrol, diesel, hybrid or electric; with a small screen (7 inches) also 7 behind it
-This makes the folder 3008 with garage.conf on this PC and touches no car. "try" and "install" take a kept version too: .\\garage.cmd 508 try 1.0
+This makes the folder 3008 with garage.conf on this PC and touches no car. "garage.cmd auto" does it by itself for a car it can recognise. "try" and "install" take a kept version too: .\\garage.cmd 508 try 1.0
 Nothing of Peugeot's is changed: the two pages with the additions are made here from the NAC's own files and only laid over them while
 the NAC runs. The NAC must be the one of the backup (its unique number is compared first).
 """
@@ -33,6 +34,7 @@ import re
 import subprocess
 import sys
 import tarfile
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -42,6 +44,7 @@ VERSIONS = APP/'versions'                                       # kept older ver
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import designs                                                  # noqa: E402
+import which_car                                                # noqa: E402
 
 UI = '/mnt/mmc_ovip/media/datastore/ui/HMIApplications'
 FOLDERS = ('bin', 'icons', 'qml', 'run', 'units')
@@ -56,6 +59,7 @@ NAMES = {'508': '508 Hybrid', '508-pse': '508 PSE', '508-diesel': '508 Diesel', 
 KINDS = ('petrol', 'diesel', 'hybrid', 'electric')
 NAME = r'[a-z0-9][a-z0-9-]{0,22}'                               # of a car: a folder on this PC, and a word of garage.conf (24 bytes in reader/garaged.c)
 SISTER = {'electric': ('e2008', '50 kWh battery and 100 kW motor, like the e-208 up to 2023'), 'hybrid': ('508', 'plug-in hybrid with 225 hp and front-wheel drive')}
+AUTO = 'auto'                                                   # in place of a car: the NAC says which one it is
 LOOK = '.\\garage.cmd {car} status'                               # mods.py uses this file too and says its own command
 
 
@@ -72,14 +76,22 @@ def ssh(car, command, data=b''):
     else:
         own = Path(os.environ.get('SystemRoot', r'C:\Windows'))/'System32/OpenSSH/ssh.exe'
         line = [str(own) if own.exists() else 'ssh']
-    if (WS/car/'.ssh_nac').exists():                          # a key of its own, if the NAC asks for one
+    known = None
+    if car == AUTO:                                              # nobody knows yet which car it is, so its key cannot be compared: it is not kept either. The first command with the car's name compares it
+        known = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        line += ['-o', f'UserKnownHostsFile="{(Path(known.name)/"known").as_posix()}"']
+    elif (WS/car/'.ssh_nac').exists():                        # a key of its own, if the NAC asks for one
         line += ['-i', str(WS/car/'.ssh_nac')]
     for o in ('ConnectTimeout=15', 'ServerAliveInterval=15', 'ServerAliveCountMax=8', 'StrictHostKeyChecking=accept-new', 'HostKeyAlias='+('192.168.4.2' if car == '508' else 'nac-'+car)):
         line += ['-o', o]
     if os.environ.get('GARAGE_WINDOW') and not fake:             # nobody can type into the window's connection: say no at once instead of waiting for a password
         line += ['-o', 'BatchMode=yes']
     done = subprocess.run(line+[f'root@{NAC}', f'echo {HERE_I_AM}; '+command], input=data, stdout=subprocess.PIPE)
+    if known:
+        known.cleanup()
     there, out = done.stdout[:len(HERE_I_AM)+1] == HERE_I_AM.encode()+b'\n', done.stdout[len(HERE_I_AM)+1:]
+    if done.returncode == 255 and there and car == AUTO:
+        stop('THE CONNECTION BROKE OFF. Nothing was changed. Please try again.')
     if done.returncode == 255 and there:
         stop('THE CONNECTION BROKE OFF in the middle. What was begun is finished by the NAC itself. Wait a minute, connect the laptop to\n'
              f'the OPEN-MY-NAC Wi-Fi again and look: {LOOK.format(car=car)}      (a restart of the NAC is always allowed)')
@@ -684,12 +696,70 @@ def new(car, kind='', screen=''):
     print('Only NAC Wave 4 with firmware 44.07.33.32 or 44.06.44.22: on any other the installer stops and changes nothing.')
 
 
+def set_line(f, name, value):
+    """one line of a garage.conf"""
+    text = f.read_text(encoding='utf-8')
+    new_text = re.sub(rf'(?m)^{name}=.*$', f'{name}={value}', text)
+    if new_text != text:
+        f.write_bytes(new_text.encode())
+
+
+def folder_of(mark):
+    """the cars on this PC with a backup of this very NAC"""
+    sums = hashlib.md5(mark).hexdigest()
+
+    def same(car):
+        for f in backups(car):
+            try:
+                with tarfile.open(f) as tar:
+                    return hashlib.md5(tar.extractfile(MARK).read()).hexdigest() == sums
+            except (KeyError, tarfile.TarError, OSError):
+                continue
+        return None                                              # no backup that says it
+    return {f.name: same(f.name) for f in WS.iterdir() if f.is_dir() and re.fullmatch(NAME, f.name) and (f.name in DRIVE or (f/'garage.conf').exists())}
+
+
+def auto():
+    """Which car is it? The NAC's own coding says it (which_car.py). Writes only garage.conf on this PC."""
+    by_hand = 'Say it yourself then: .\\garage.cmd 508 (or 508-pse, 508-diesel, e2008) status, or for any other car .\\garage.cmd NAME new petrol (diesel, hybrid, electric).'
+    code, out = ssh(AUTO, which_car.ASK)
+    numbers, mark = which_car.coded(out)
+    if numbers is None:
+        stop(f'This NAC does not say clearly which car it is in. Nothing was changed.\n{by_hand}')
+    found = which_car.car_of(numbers)
+    print(f"\nThe NAC's coding (zone 2108): brand {numbers['brand']}, carline {numbers['carline']}, drive {numbers['energy']}")
+    if not found['name']:
+        stop(f"Garage does not know the car with this coding{' ('+found['brand']+', '+found['kind']+')' if found['brand'] and found['kind'] else ''}. Nothing was changed.\n{by_hand}")
+    name, kind = found['name'], found['kind']
+    there = folder_of(mark) if mark.strip(b'0:\0\r\n ') else {}
+    own = [c for c, same in there.items() if same and c not in DRIVE and setting(c, 'powertrain') == kind] if name not in DRIVE else []
+    if own:                                                      # the owner has given it a name already
+        name = own[0]
+    elif name not in DRIVE:                                      # a name that stands for another car stays with that one
+        n, base = 2, name
+        while (WS/name).exists() and not (there.get(name) is None and (WS/name/'garage.conf').exists() and setting(name, 'powertrain') == kind):
+            name, n = f'{base}-{n}', n+1
+    elif there.get(name) is False:
+        stop(f'This NAC is coded as a {found["brand"]} {found["model"]}, but the backup in {WS/name} is of another NAC. Nothing was changed.\n'
+             f'Two of the same car need two folders of Garage on this PC, one for each.')
+    f = settings_file(name, None if name in DRIVE else kind)
+    set_line(f, 'carline', found['pictures'] or '')
+    print(f"This is a {found['brand']} {found['model']}, {kind}.\nIts name here: {name}\nIts settings: {f}")
+    if name not in DRIVE and kind in SISTER and not setting(name, 'like'):
+        like, words = SISTER[kind]
+        print(f'The coding does not say which battery and motor it has. If they are those of the {like} ({words}), write like={like} there.')
+    print('Is that not your car? Then use the name of yours in the commands instead. '+('Next:' if backups(name) else f'Next comes the backup: {PROBE} {name} backup\nThen:')+f' .\\garage.cmd {name} try')
+
+
 def main():
     args = [a for a in sys.argv[1:] if a != '--yes']
     commands = {'status': lambda c, *a: simple(c, 'status'), 'on': lambda c, *a: simple(c, 'on'), 'once': lambda c, *a: simple(c, 'once'),
                 'off': lambda c, *a: simple(c, 'off', '"from the laptop"'), 'try': try_, 'try-end': lambda c, *a: try_end(c),
                 'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'new': new}
-    if len(args) < 2 or not re.fullmatch(NAME, args[0].lower()) or args[1].lower() not in commands:
+    if [a.lower() for a in args] == [AUTO]:
+        auto()
+        return 0
+    if len(args) < 2 or args[0].lower() == AUTO or not re.fullmatch(NAME, args[0].lower()) or args[1].lower() not in commands:
         print(__doc__)
         return 2
     car, what = args[0].lower(), args[1].lower()

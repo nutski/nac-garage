@@ -4,6 +4,7 @@ import importlib.util
 import os
 import re
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tarfile
@@ -112,7 +113,7 @@ def main():
         fits = lambda: max((c.winfo_rooty()+c.winfo_height() for c in widgets(w.body)), default=0) <= w.foot.winfo_rooty() and max((c.winfo_rootx()+c.winfo_width() for c in widgets(w.main)), default=0) <= w.root.winfo_rootx()+w.root.winfo_width()
 
         def shot(name):
-            w.root.update(); w.root.update_idletasks(); ok(f'{name}: nothing is cut off', fits()); picture(w, name)
+            w.root.update(); w.root.update_idletasks(); ok(f'{name}: nothing is cut off', fits() and (name[:2] != '1-' or all(c.winfo_height() >= c.winfo_reqheight() for c in widgets(w.foot)))); picture(w, name)
         where = lambda: (w.page, ''.join(w.marks.values()))
         broken = top/'fake.py'; whole = broken.read_text(encoding='utf-8')
 
@@ -121,6 +122,18 @@ def main():
             ok('an older settings file: a switch it does not have is as in the template', [W.parts_of('older')[k] for k in ('sport', 'settings', 'papers', 'break')], [True, True, True, False]); shutil.rmtree(older.parent)
             # ---- the car
             shot('1-car'); ok('at first: which car?', where(), ('car', '1234567')); has('the three that Garage knows', said(), 'Peugeot 508 Hybrid \u00b7 225 hp', 'Peugeot 508 PSE \u00b7 360 hp', 'Peugeot e-2008', 'Another car')
+            # ---- the car's screen says which car it is: the same command, really run by a shell
+            db = nac.r/'Data/mnt-wt/shared/public/cached.itz'; db.parent.mkdir(parents=True)
+            def coding(*numbers):
+                db.unlink(missing_ok=True); c = sqlite3.connect(db); c.execute('CREATE TABLE LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
+                c.executemany('INSERT INTO LocalDB VALUES (?, 1, ?)', [('/node/'+W.G.which_car.KEYS[k], bytes([n])) for k, n in zip(('brand', 'carline', 'energy'), numbers)]); c.commit(); c.close()
+            press('Find my car'); has('no coding there', said(), 'does not say clearly', 'Please choose it yourself'); ok('... still which car, nothing was made', (w.page, w.car, list(nac.ws.iterdir())), ('car', '', [])); shot('1-not-found')
+            coding(0, 0, 0); press('Find my car'); has('a car it does not know', said(), 'Garage does not know the car', 'Please choose it yourself'); ok('... nothing was made', list(nac.ws.iterdir()), [])
+            coding(0, 26, 4); press('Find my car'); has('another car', said(), 'This is a Peugeot 3008, hybrid.', '(like=)'); ok('... it is chosen, next: the backup', (w.car, w.page, bool(w.nac)), ('3008-hybrid', 'backup', True)); shot('1-found-other')
+            coding(0, 34, 4); w.go('car'); press('Find my car'); has('the PSE', said(), 'This is a Peugeot 508 PSE, hybrid.', 'Not yours?'); ok('... its pictures', (w.car, w.page, 'carline=35' in (nac.ws/'508-pse/garage.conf').read_text(encoding='utf-8').splitlines()), ('508-pse', 'backup', True)); shot('1-found')
+            real, W.find_nac, W.quiet = W.find_nac, lambda: None, lambda *a, **k: (1, '')
+            w.go('car'); press('Find my car'); has('not connected', said(), 'This laptop is not on the Wi-Fi'); ok('... the car from before stays', (w.car, w.page, w.finding), ('508-pse', 'car', False)); W.find_nac = real
+            shutil.rmtree(nac.ws); nac.ws.mkdir(); shutil.rmtree(db.parent.parent); w.nac = w.state = w.form = None; w.car = ''; w.go('car')
             w.car = 'e2008'; w.another(); w.name.set('508'); press('Go on'); ok('a name that is refused: THE CAR FROM BEFORE STAYS', (w.car, w.page, (nac.ws/'508').exists()), ('e2008', 'car', False)); w.choose(''); w.go('car')
             press('Another car \u2026'); shot('2-new'); w.name.set('My car!'); press('Go on'); has('a name that is no name', said(), 'Only small letters'); ok('nothing was made', list(nac.ws.iterdir()), [])
             w.name.set('DS 3'); press('Electric'); ok('the sister cars are offered', w.twin.winfo_manager(), 'pack'); press('50 kWh battery and 100 kW motor: e-208, DS 3, Corsa-e, Mokka-e (up to 2023)'); press('Go on')
