@@ -251,6 +251,10 @@ def conf_to_send(car):
 
 def set_equipment(car, said):
     """what the NAC's coding says about the seats, the weight and the rear motor -> the car's garage.conf. Not said: what is there stays"""
+    if said.get('called'):                                       # known by its name: that says nothing about the equipment. An "off" is from a Garage that took the maker's 0 for the coding
+        for name in which_car.EXTRA:
+            if not said.get(name) and setting(car, name+'_coded') == 'off':
+                set_line(settings_file(car), name+'_coded', '')
     set_seats(car, said.get('massage'))
     set_weight(car, said)
     coded = said.get('rear')
@@ -446,7 +450,10 @@ def compare(car):
     if numbers is None:
         print(f'\nThis NAC does not say clearly which car it is in. Your choice counts: {car}.')
         return {}
-    found, kind = which_car.car_of(numbers), DRIVE.get(car) or setting(car, 'powertrain')
+    kind = DRIVE.get(car) or setting(car, 'powertrain')
+    if numbers['energy'] is None and kind in which_car.ENGINE:       # its name does not say petrol or diesel: there the owner's word counts
+        numbers['energy'] = {'petrol': 0, 'diesel': 3}[kind]
+    found = which_car.car_of(numbers)
     coded = f"{found['brand']} {found['model'] or 'with carline '+str(numbers['carline'])}, {found['kind'] or 'a drive that Garage does not know'}".strip()
     if found['kind'] != kind or car in DRIVE and (found['brand'] != 'Peugeot' or found['name'] not in ('', car)):       # a name of the owner's own says only what drives the car
         words = f'THE CODING DOES NOT FIT. This NAC is coded as: {coded}. You have chosen: {NAMES.get(car, car)}, {kind}.\nWith the wrong car Garage may show wrong numbers.'
@@ -914,7 +921,9 @@ def auto():
     if numbers is None:
         stop(f'This NAC does not say clearly which car it is in. Nothing was changed.\n{by_hand}')
     found = which_car.car_of(numbers)
-    print(f"\nThe NAC's coding (zone 2108): brand {numbers['brand']}, carline {numbers['carline']}, drive {numbers['energy']}")
+    print(f"\nThe NAC calls this car: {numbers['called']}" if numbers['called'] else f"\nThe NAC's coding (zone 2108): brand {numbers['brand']}, carline {numbers['carline']}, drive {numbers['energy']}")
+    if found['kind'] == which_car.EITHER:
+        stop(f"This is a {found['brand']} {found['model']} with an engine only. Its name does not say petrol or diesel. Nothing was changed.\n{by_hand}")
     if not found['name']:
         stop(f"Garage does not know the car with this coding{' ('+found['brand']+', '+found['kind']+')' if found['brand'] and found['kind'] else ''}. Nothing was changed.\n{by_hand}")
     name, kind = found['name'], found['kind']

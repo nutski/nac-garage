@@ -37,6 +37,21 @@ def settings(brand, carline, energy, massage=None, rear=None):
         return (Path(folder)/'x').read_bytes()
 
 
+def files_of_a_nac(name, own=None):
+    """as in the 508 PSE of 31 December 2026: the maker's own values say 0 to everything, a table names every setting, and only the name is of this car"""
+    def file(rows):
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            c = sqlite3.connect(Path(folder)/'x')
+            c.execute('CREATE TABLE LocalDB (ResourceID TEXT PRIMARY KEY, DataSize INTEGER, Data BLOB)')
+            c.executemany('INSERT INTO LocalDB VALUES (?, ?, ?)', [(k, len(v), v) for k, v in rows.items()])
+            c.commit()
+            c.close()
+            return (Path(folder)/'x').read_bytes()
+    keys = [*W.KEYS.values(), W.SEATS, W.REAR]
+    return {'shared/public/default-data.itz': file({k: b'\0' for k in keys}), 'shared/public/configurable-default-data.itz': file({'/node/'+k: b'\0' for k in keys}), 'shared/public/resource-table-cfg.itz': file({k: b'\0'*212 for k in [*keys, W.CALLED]}),
+            'shared/public/wt.itz': file({'/node/ERG_OTHER': b'\1', **({'/node/'+W.CALLED: name.encode()} if name else {})}), **({'x/cached.itz': own} if own else {})}
+
+
 def packed(files, mark, top='./'):
     out = io.BytesIO()
     with tarfile.open(fileobj=out, mode='w') as tar:
@@ -179,6 +194,33 @@ with tempfile.TemporaryDirectory() as folder:
     ok('... and nothing was written', sorted(f.as_posix() for f in new.rglob('*') if f.name != 'sent.log') == [f for f in before if not f.endswith('sent.log')], True)
     ok('"auto" is no name for a car', (run(new, 'auto', 'new', 'petrol')[0], (new/'auto').exists()), (2, False))
 
+    # ---- the name that the NAC has for the car
+    for name, should in (('Peugeot R83 PHEV Perfo', ('508-pse', 'hybrid', 35)), ('Peugeot R82 PHEV Perfo', ('508-pse', 'hybrid', 36)), ('Peugeot R83 PHEV', ('508', 'hybrid', 30)), ('Peugeot P24 Elec', ('e2008', 'electric', 25)), ('Peugeot R83', ('', W.EITHER, 21)),
+                         ('Citroen C41 Elec', ('e-c4', 'electric', 0)), ('Citro\u00ebn C84 PHEV', ('c5-aircross-hybrid', 'hybrid', 0)), ('DS X74 PHEV', ('ds-7-hybrid', 'hybrid', 0)), ('Vauxhall P2JO Elec', ('corsa-electric', 'electric', 0))):
+        numbers = W.by_name(name)
+        c = W.car_of(numbers)
+        ok(f'name {name}', (c['name'], c['kind'], c['pictures']), should)
+    ok('no known name', [W.by_name(n) for n in ('', 'Peugeot', 'Peugeot Carline 1', 'Peugeot R83 PHEV Perfo 2', 'R83 PHEV Perfo', 'Toyota R83', 'PeugeotR83')], [None]*7)
+    ok('every name is of a car in the list, and every car has one', {(b, n) for b, x in W.NAMED.items() for n in x.values()}, set(W.CARS))
+    ok('... and drives fit', [n for b, x in W.NAMED.items() for n in x if not W.car_of(W.by_name(f'{b} {n}'))['model']], [])
+    here = ws/'named'
+    here.mkdir()
+    code, said, sent = auto(files_of_a_nac('Peugeot R83 PHEV Perfo'), at=here)
+    ok('auto by the name', (code, 'The NAC calls this car: Peugeot R83 PHEV Perfo' in said, 'Its name here: 508-pse' in said, 'Massage' in said, line('508-pse', here)), (0, True, True, False, ['car=508-pse', 'powertrain=hybrid', 'like=', 'carline=35']))
+    conf = lambda: {k: v for k, _, v in (x.partition('=') for x in (here/'508-pse/garage.conf').read_text(encoding='utf-8').splitlines())}
+    ok('... the equipment is not known', [conf()[k] for k in ('massage', 'massage_coded', 'rear_coded', 'mass_coded')], ['auto', '', '', '1940'])
+    f = here/'508-pse/garage.conf'
+    f.write_text(f.read_text(encoding='utf-8').replace('massage_coded=\n', 'massage_coded=off\n').replace('rear_coded=\n', 'rear_coded=off\n').replace('massage=auto', 'massage=on'), encoding='utf-8')
+    auto(files_of_a_nac('Peugeot R83 PHEV Perfo'), at=here)
+    ok('AN OFF THAT WAS THE MAKER\'S 0 IS CLEARED, the owner\'s word stays', [conf()[k] for k in ('massage', 'massage_coded', 'rear_coded')], ['on', '', ''])
+    for name, files in (('only the maker\'s own values', files_of_a_nac('')), ('a name that is not in the list', files_of_a_nac('Peugeot Carline 1')), ('name and numbers of two cars', files_of_a_nac('Peugeot R83 PHEV Perfo', settings(0, 24, 7)))):
+        code, said, sent = auto(files, at=here)
+        ok(f'auto, {name}: nothing is guessed', (code, 'does not say clearly' in said, 'Traceback' in said), (1, True, False))
+    code, said, sent = auto(files_of_a_nac('Peugeot R83'), at=here)
+    ok('auto: petrol or diesel is for the owner to say', (code, 'does not say petrol or diesel' in said, 'Say it yourself' in said, sorted(x.name for x in here.iterdir() if x.is_dir())), (1, True, True, ['508-pse']))
+    ok('auto: name and numbers of the same car', 'Its name here: 508-pse' in auto(files_of_a_nac('Peugeot R83 PHEV Perfo', settings(0, 34, 4, 1)), at=here)[1], True)
+    ok('the maker\'s own values are not even fetched', [x for x in ('default-data.itz', 'resource-table-cfg.itz') if x not in W.ASK], [])
+
     # ---- before an install the coding is compared with the car that was chosen
     chk = ws/'check'
     chk.mkdir()
@@ -199,6 +241,15 @@ with tempfile.TemporaryDirectory() as folder:
         for what in ('install', 'try'):
             said, went = check(name, what, coding)
             ok(f'{what} {name} on coding {coding}', (words in said, went, 'Traceback' in said), (True, goes, False))
+    def check_name(name, called):
+        (ws/'sent.tar').write_bytes(packed(files_of_a_nac(called), b'02:00:00:12:34:56\0'))
+        said = run(chk, name, 'install', GARAGE_TEST_SSH=str(ws/'fake.py'), FAKE_FILE=str(ws/'sent.tar'), FAKE_CODE='0')[1]
+        return [w for w in (fits, other, silent, unknown, 'Traceback') if w in said]
+    before = {n: (chk/n/'garage.conf').read_bytes() for n in ('508', '508-pse', 'mine', 'old')}
+    for name, called, words in (('508-pse', 'Peugeot R83 PHEV Perfo', fits), ('508', 'Peugeot R83 PHEV Perfo', other), ('508-pse', 'Peugeot R83', other), ('old', 'Peugeot P84', fits), ('mine', 'Peugeot P84', other), ('508-pse', '', silent)):
+        ok(f'install {name} on a car called {called!r}', check_name(name, called), [words])
+    for n, text in before.items():
+        (chk/n/'garage.conf').write_bytes(text)
     ok('the pictures are chosen by themselves', [line(n, chk)[-1] for n in ('508', '508-pse', 'mine', 'old')], ['carline=30', 'carline=36', 'carline=27', 'carline='])
     f = chk/'508/garage.conf'
     f.write_text(f.read_text(encoding='utf-8').replace('\ncarline=30\n', '\ncarline=12\n'), encoding='utf-8')
