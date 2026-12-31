@@ -1243,6 +1243,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(what, "-c")) config = is;
 #ifndef _WIN32
         else if (!strcmp(what, "-a")) asker = is;
+        else if (!strcmp(what, "-o")) release = is;
 #endif
         else if (!strcmp(what, "-e")) epoch = atof(is);
         else if (!strcmp(what, "-k")) cut = atoi(is);
