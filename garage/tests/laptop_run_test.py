@@ -1,6 +1,7 @@
 """laptop_run_test.py [PART ...] - what garage.cmd (tools/garage.py) sends is really run here, by a shell on this PC: a folder stands for the NAC, its
 programs are the stand-ins of script_test.sh (stubs/). With transfers that are cut off, two commands at once, a connection that breaks off in the
 middle, and a second try after a failure. No NAC, no car, no network. The two stock pages are invented, so is what is added to them."""
+import json
 import os
 import re
 import shutil
@@ -533,6 +534,42 @@ def part6(nac):
     ok('learned, changed: the one from before is kept', sorted(nac.text(f) for f in pc.glob('energy*')), ['learned one', 'two'])
 
 
+def part_snapshot(nac):
+    """everything the car has said: a script stands for garage-look, which says 5 of each number, 0 of 0, and nothing of 344"""
+    nac.fresh()
+    look, folder, version = nac.top/'garage/tools/garage-look', nac.ws/'508/garage-data/snapshots', nac.r/'etc/os-release'
+    good = """#!/bin/sh
+k=0; for x; do a=${x%-*}; b=${x#*-}; while [ $a -le $b ]; do case $a in 344) echo "$a -" ;; 346) echo "$a 511 1" ;; 744) echo "$a 80 1" ;; 660) echo "$a 16 1" ;; *) echo "$a 5 1" ;; esac; a=$((a+1)); k=$((k+1)); done; done; echo "end $k"
+"""
+    os_release = 'NAME="NAC"\nBUILD_ID="NAC_SOC_SYS_%s_NAC#1-230821"\n'
+    look.write_text(good, newline='\n')
+    kept = lambda: sorted(folder.glob('*')) if folder.exists() else []       # noqa: E731
+    version.write_text(os_release % '44.05.10.01', newline='\n')
+    code, said = nac.say('snapshot')
+    ok('snapshot, another firmware', (code, 'only for 44.07.33.32 and 44.06.44.22: nothing was asked' in said, kept(), nac.left()), (1, True, [], []))
+    version.write_text(os_release % '44.07.33.32', newline='\n')
+    for name, text in (('breaks off', good.replace('; echo "end $k"', '; exit 1')), ('is cut short', good.replace('end $k', 'end 3'))):
+        look.write_text(text, newline='\n')
+        code, said = nac.say('snapshot')
+        ok(f'snapshot, {name}', (code, 'Nothing was kept' in said, kept(), nac.left()), (1, True, [], []))
+    look.write_text('#!/bin/sh\n'+'k=0; for x; do a=${x%-*}; b=${x#*-}; while [ $a -le $b ]; do echo "$a -"; a=$((a+1)); k=$((k+1)); done; done; echo "end $k"\n', newline='\n')
+    code, said = nac.say('snapshot')
+    ok('snapshot, the car has said nothing yet', (code, 'has not heard anything' in said, kept()), (1, True, []))
+    look.write_text(good, newline='\n')
+    code, said = nac.say('snapshot')
+    ok('snapshot', (code, '565 signals asked for, 564 have a value' in said, len(kept()), nac.left()), (0, True, 1, []))
+    whole = json.loads(kept()[0].read_text(encoding='utf-8'))
+    by = {r['number']: r for r in whole['signals']}
+    ok('snapshot: what is in it', (whole['firmware'], by[744]['can'], by[744]['name'], by[744]['means'], by[346]['means'], by[660]['means'], by[573]['name']),
+       ('44.07.33.32', '3E0', 'Traction battery level', '80 %', 'not valid', 'OK', 'Distance unit'))
+    ok('snapshot: not the VIN', [r for r in whole['signals'] if r['can'] in ('336', '3B6', '2B6', '7FF')], [])
+    kept()[0].unlink()
+    version.write_text(os_release % '44.06.44.22', newline='\n')
+    code, said = nac.say('snapshot')
+    there = {(r['can'], r['start'], r['bits']): r for r in json.loads(kept()[0].read_text(encoding='utf-8'))['signals']}
+    ok('snapshot, 44.06.44.22: its own numbers, the same names', (code, there['3E0', 0, 8]['number'], there['3E0', 0, 8]['name'], there['260', 6, 1]['number']), (0, 729, 'Traction battery level', 560))
+
+
 def part7(nac):
     # ---- designs for the whole screen
     here, there = nac.top/'garage/car/designs', nac.g/'designs'
@@ -585,7 +622,7 @@ def part7(nac):
 
 
 def main():
-    parts = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5, '6': part6, '7': part7}
+    parts = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5, '6': part6, '7': part7, '8': part_snapshot}
     chosen = sys.argv[1:] or list(parts)
     if len(chosen) > 1:                                         # side by side: they wait most of the time
         running = [subprocess.Popen([sys.executable, '-X', 'utf8', __file__, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for p in chosen]

@@ -4,6 +4,7 @@ garage.cmd auto         - asks the connected NAC which car it is coded for, and 
   status            what is there, and how it is doing                      (changes nothing)
   data              copies the kept drives to this PC                       (changes nothing)
   data back         puts drives that are only on this PC on the NAC again; what is on the NAC stays
+  snapshot          asks for everything that the car has told the NAC, once, and keeps the list on this PC      (changes nothing)
   try               tile and pages out of the NAC's memory: gone after a restart of the NAC
   try-end           ends that at once
   install           keeps Garage in /opt/garage; the next start of the NAC is a trial start, the one after that is without it
@@ -28,6 +29,7 @@ import datetime
 import hashlib
 import importlib.util
 import io
+import json
 import math
 import os
 import re
@@ -677,6 +679,82 @@ def fetch(car):
     return {n: d for n, d in got.items() if n[0] != '.' and not n.endswith('.new')}
 
 
+# ---- everything the car has said, as a file: for a look at it, and for the preview of the pages in QML Manager
+LOOK_AT = '/tmp/garage-look'
+
+
+def signals():
+    """({firmware: {number: (message, first bit, bits)}}, {(message, first bit, bits): name}, {...: how Garage reads the value})"""
+    lines = [x.split(';') for x in (HERE/'signals.csv').read_text(encoding='utf-8').splitlines() if x[:1] != '#']
+    numbers, names = {v: {} for v in lines[0][:2]}, {}
+    for *own, can, start, bits, name in lines[1:]:
+        place = can, int(start), int(bits)
+        names[place] = name
+        for v, n in zip(numbers, own):
+            if n:
+                numbers[v][int(n)] = place
+    table = re.findall(r'^ *"(\d+)": (\{.*\}),?$', (APP/'car/qml/Fields.js').read_text(encoding='utf-8'), re.M)       # Garage's own numbers are those of 44.07.33.32
+    known = {numbers['44.07.33.32'][int(n)]: json.loads(x) for n, x in table if int(n) in numbers['44.07.33.32']}
+    return numbers, {k: known[k]['label'] if k in known else v for k, v in names.items()}, known
+
+
+def ranges(numbers):
+    """1 2 3 7 -> 1-3 7"""
+    out = []
+    for n in sorted(numbers):
+        if out and out[-1][1] == n-1:
+            out[-1][1] = n
+        else:
+            out.append([n, n])
+    return ' '.join(f'{a}-{b}' if a < b else str(a) for a, b in out)
+
+
+def meaning(how, value, bits):
+    """A value in words, if Garage knows how to read it"""
+    if value in how.get('none', ()) or bits > 6 and value == (1 << bits)-1:
+        return 'not valid'
+    if 'map' in how:
+        return how['map'].get(str(value), '')
+    return f"{round(value*how.get('mul', 1)+how.get('add', 0), 3):g} {how.get('unit', '')}".strip()
+
+
+def snapshot(car, *_):
+    """What the NAC's sensor service has heard from the car. garage-look goes into the NAC's memory, asks once and is taken away again."""
+    numbers, names, known = signals()
+    cases = ' '.join(f'{v}) n="{ranges(numbers[v])}" ;;' for v in numbers)
+    print('Asking the NAC for everything the car has told it. This takes some seconds.')
+    code, out = ssh(car, right_nac(car)+f"v=$(sed -n 's/^BUILD_ID=.*NAC_SOC_SYS_\\([0-9.]*\\)_.*/\\1/p' /etc/os-release); echo \"firmware $v\"; case $v in {cases} *) exit 76 ;; esac; "
+                    f'd={LOOK_AT}.$$; trap \'rm -rf "$d"\' EXIT; mkdir "$d" && cat >"$d/look" && chmod 700 "$d/look" || exit 74; "$d/look" $n', (HERE/'garage-look').read_bytes())
+    lines = out.decode('ascii', 'replace').splitlines()
+    firmware = lines[0][9:] if lines and lines[0].startswith('firmware ') else ''
+    if code == 76:
+        stop(f'This NAC has the firmware {firmware or "?"}. Garage knows the numbers of the signals only for {" and ".join(numbers)}: nothing was asked.')
+    if code == 74:
+        stop('The little program could not be written into the memory of the NAC. Nothing was changed.')
+    told(car, code, b'')
+    if code or not lines or lines[-1] != f'end {len(numbers[firmware])}':
+        stop('The NAC did not say everything. Nothing was kept. Please try again, with the ignition on.')
+    rows = []
+    for x in lines[1:-1]:
+        n, value, *state = x.split()
+        place = numbers[firmware][int(n)]
+        row = {'can': place[0], 'start': place[1], 'bits': place[2], 'number': int(n), 'name': names[place], 'value': int(value) if state else None}
+        if state:
+            row['state'] = int(state[0])
+            if place in known:
+                row['means'] = meaning(known[place], int(value), place[2])
+        rows.append(row)
+    heard = sum(r['value'] is not None for r in rows)
+    if not heard:
+        stop('The NAC has not heard anything from the car yet. Nothing was kept. Switch the ignition on, wait a minute and try again.')
+    folder, now = WS/car/'garage-data/snapshots', datetime.datetime.now()
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder/f'{car}-{now:%Y%m%d-%H%M%S}.json'
+    head = {'format': 'garage snapshot 1', 'firmware': firmware, 'taken': f'{now:%Y-%m-%d %H:%M}'}
+    f.write_text(json.dumps(head)[:-1]+', "signals": [\n'+',\n'.join(json.dumps(r, ensure_ascii=False) for r in rows)+'\n]}\n', encoding='utf-8', newline='\n')
+    print(f'\n{len(rows)} signals asked for, {heard} have a value, {sum(bool(r["name"]) for r in rows)} have a name.\nSaved: {f}\nThe VIN is not in it, but the mileage is. In QML Manager: File, "Load car snapshot...".')
+
+
 def whole(name, line):
     """Is this a line as the recorder writes it? A power cut may have left half a line, or one of zeros."""
     w, (least, begin, end) = line.split(';'), {'d': (22, 0, 10), 'm': (9, 1, 9), 'b': (4, 1, 3), 'c': (7, 0, 4)}.get(name[0], (5, 1, 4))       # drives, months, best, charges, prices
@@ -865,7 +943,7 @@ def main():
     args = [a for a in sys.argv[1:] if a != '--yes']
     commands = {'status': lambda c, *a: simple(c, 'status'), 'on': lambda c, *a: simple(c, 'on'), 'once': lambda c, *a: simple(c, 'once'),
                 'off': lambda c, *a: simple(c, 'off', '"from the laptop"'), 'try': try_, 'try-end': lambda c, *a: try_end(c),
-                'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'new': new}
+                'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'snapshot': snapshot, 'new': new}
     if [a.lower() for a in args] == [AUTO]:
         auto()
         return 0
