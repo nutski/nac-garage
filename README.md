@@ -443,6 +443,7 @@ In the folder `garage`. `try`, `install`, `back` and `uninstall` say what they w
 | `.\garage.cmd 508 design` | the designs on this PC and on the NAC. `design add NAME` or `design remove NAME` changes them |
 | `.\garage.cmd 508 data` | copies your drives and papers to `508\garage-data` |
 | `.\garage.cmd 508 coding` | asks the NAC once how the car is coded: some 420 settings of the equipment, such as massage and a motor at the rear, and saves the list in `508\garage-data\coding`: a text to read, in groups such as climate, hybrid and parking as the firmware sorts them, and the same for programs. What Garage knows the meaning of it shows at once; the rest has Peugeot's own short names and bare numbers. The program for it can only read, runs in the NAC's memory and is taken away again. The VIN, serial numbers and keys are not asked for. Not yet tried in a car |
+| `.\garage.cmd 508 massage` | says which front seats have massage, by the car's coding. `massage driver` or `massage passenger` is a test while parked: it opens the car's own massage screen of that seat directly, so also in a car without i-Cockpit Amplify. It starts no massage and leaves nothing on the NAC. Not yet tried in a car |
 | `.\garage.cmd 508 snapshot` | asks the NAC once for everything the car has told it (565 signals; for firmware 44.07.33.32 and 44.06.44.22) and saves the list in `508\garage-data\snapshots`. Nothing is installed or set. The VIN is left out, the mileage is not. Not yet tried in a car |
 | `.\garage.cmd 508 data back` | puts those that are only on the PC on the NAC again |
 | `.\garage.cmd 508 back` | the version before this one again, with all drives |
@@ -478,7 +479,7 @@ Open an [issue](../../issues) with your car, the firmware, the output of `.\gara
 | `garage/design/shared` | the shared parts of the designs; `garage/tools/make_designs.py` copies them into each one |
 | `garage/tools` | `window.py`, the installer's window; `garage.py`, which is behind it and behind `garage.cmd`, `which_car.py`, the cars by the NAC's coding, and `make_pages.py`, which adds the tile to a copy of your NAC's own page |
 | `garage/versions` | the earlier versions, for `back` and, for example, `install 2.4` |
-| `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash units_test.sh`, `python3 look_test.py` (Linux or WSL), `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
+| `garage/tests` | tests without a car: `node pages_test.js`, `node trips_test.js`, `node games_test.js`, `node dates_test.js`, `python -X utf8 window_test.py`, `python -X utf8 laptop_test.py`, `python -X utf8 laptop_run_test.py`, `bash units_test.sh`, `python3 look_test.py` and `python3 seat_test.py` (Linux or WSL), `bash rescue_test.sh`. `window_test.py` and the last two need Git for Windows |
 | `vp2-camera` | mod 28 |
 | `aa-corner` | mod 29 |
 

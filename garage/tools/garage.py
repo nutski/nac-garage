@@ -6,6 +6,8 @@ garage.cmd auto         - asks the connected NAC which car it is coded for, and 
   data back         puts drives that are only on this PC on the NAC again; what is on the NAC stays
   snapshot          asks for everything that the car has told the NAC, once, and keeps the list on this PC      (changes nothing)
   coding            asks once how the car is coded (massage, motor at the rear, ...) and keeps the list on this PC     (changes nothing on the NAC)
+  massage           says which front seats have massage, by the coding             (changes nothing)
+  massage driver | passenger     a test: opens the car's own massage screen of that seat, also without i-Cockpit Amplify. Only while parked; it starts no massage and keeps nothing
   try               tile and pages out of the NAC's memory: gone after a restart of the NAC
   try-end           ends that at once
   install           keeps Garage in /opt/garage; the next start of the NAC is a trial start, the one after that is without it
@@ -769,7 +771,6 @@ def snapshot(car, *_):
     print(f'\n{len(rows)} signals asked for, {heard} have a value, {sum(bool(r["name"]) for r in rows)} have a name.\nSaved: {f}\nThe VIN is not in it, but the mileage is. In QML Manager: File, "Load car snapshot...".')
 
 
-CODING_AT = '/tmp/garage-coding'
 ON_OFF = {0: 'off', 1: 'on'}
 
 
@@ -801,6 +802,15 @@ def in_groups(rows, all_of_them):
     return lines
 
 
+def once_there(car, name, words):
+    """One of the little programs that are never installed, garage-NAME: into the NAC's memory, run once, taken away again -> (exit code, what it said)"""
+    code, out = ssh(car, right_nac(car)+f'd=/tmp/garage-{name}.$$; trap \'rm -rf "$d"\' EXIT; mkdir "$d" && cat >"$d/{name}" && chmod 700 "$d/{name}" || exit 74; "$d/{name}" '+' '.join(words), (HERE/f'garage-{name}').read_bytes())
+    if code == 74:
+        stop('The little program could not be written into the memory of the NAC. Nothing was changed.')
+    told(car, code, b'')
+    return code, out
+
+
 def coding(car, *_):
     """How the car is coded, out of the NAC's "secure" store. garage-coding goes into the NAC's memory, asks once and is taken away again. It can only read."""
     print('Asking the NAC how this car is coded. This takes some seconds.')
@@ -811,12 +821,8 @@ def coding(car, *_):
     if not any(k in ids for k in which_car.STORED.values()):
         stop('This NAC does not say where it keeps its coding. Nothing was asked.')
     names = sorted(ids)
-    code, out = ssh(car, right_nac(car)+f'd={CODING_AT}.$$; trap \'rm -rf "$d"\' EXIT; mkdir "$d" && cat >"$d/coding" && chmod 700 "$d/coding" || exit 74; "$d/coding" '
-                    +' '.join(dict.fromkeys(ids[n] for n in names)), (HERE/'garage-coding').read_bytes())
+    code, out = once_there(car, 'coding', dict.fromkeys(ids[n] for n in names))
     lines = out.decode('ascii', 'replace').splitlines()
-    if code == 74:
-        stop('The little program could not be written into the memory of the NAC. Nothing was changed.')
-    told(car, code, b'')
     if code == 3:
         stop('The service that keeps the coding does not run on this NAC. Nothing was asked.')
     said = dict(x.split() for x in lines[:-1] if len(x.split()) == 2)
@@ -849,6 +855,49 @@ def coding(car, *_):
     set_rear(car, ON_OFF.get(values['rear']))
     if before != [setting(car, k+'_coded') for k in which_car.EXTRA]:
         print(f'If Garage is on the car already: .\\garage.cmd {car} settings sends it.')
+
+
+SEATS = ('driver', 'passenger')
+
+
+def seats_with_massage(car):
+    """by the coding: () none, ('driver',) ... None: the NAC does not say. Only these two settings are asked for"""
+    code, out = ssh(car, right_nac(car)+which_car.TABLES)
+    if code == 71:
+        told(car, code, b'')
+    ids = which_car.numbers_of(out) if not code else {}
+    has, which = ids.get(which_car.SEATS), ids.get(which_car.SEATS_OF)
+    if not has or not which:
+        return None
+    code, out = once_there(car, 'coding', (has, which))
+    said = dict(x.split() for x in out.decode('ascii', 'replace').splitlines() if len(x.split()) == 2)
+    if code or 'end' not in said:
+        return None
+    return () if said.get(has) == '00' else {'00': SEATS[:1], '01': SEATS[1:], '02': SEATS}.get(said.get(which)) if said.get(has) == '01' else None
+
+
+def massage(car, seat='', *_):
+    if seat not in ('', *SEATS):
+        stop('massage, massage driver or massage passenger')
+    if seat:
+        ask(f"A test: this opens the car's own massage screen of the {seat}'s seat. Only while the car is parked, with the NAC on and somebody in front of its screen.\nIt starts no massage, and nothing of it stays on the NAC.")
+    coded = seats_with_massage(car)
+    print('Massage, by the coding: '+('the NAC does not say' if coded is None else f"{' and '.join(coded)}" if coded else 'none of the front seats')+'.')
+    if not seat:
+        return
+    if coded is not None and seat not in coded:
+        stop(f'The {seat}\'s seat is coded without massage: the NAC would not open its screen. Nothing was sent.')
+    code, out = once_there(car, 'seat', (seat,))
+    said = out.decode('ascii', 'replace').strip()
+    if code == 0 and said == 'passed on':
+        print(f"The NAC has passed it on to its program with the massage screens.\nLook at the car's screen: is the massage screen of the {seat}'s seat there?\nIf not, that program has refused it: the seat does not give a massage program that is valid.")
+    elif code == 1 and said == 'nobody took it':
+        stop('The NAC took it, but did not pass it on: its program with the massage screens does not run, or not yet. Wait a minute after the start of the NAC and try again.')
+    elif code == 3:
+        stop("The NAC's screen manager was not there. Nothing was sent.")
+    else:
+        stop('The connection broke off. It is not certain whether the screen was asked for.')
+    note(car, f'massage {seat}: passed on')
 
 
 def whole(name, line):
@@ -1041,7 +1090,7 @@ def main():
     args = [a for a in sys.argv[1:] if a != '--yes']
     commands = {'status': lambda c, *a: simple(c, 'status'), 'on': lambda c, *a: simple(c, 'on'), 'once': lambda c, *a: simple(c, 'once'),
                 'off': lambda c, *a: simple(c, 'off', '"from the laptop"'), 'try': try_, 'try-end': lambda c, *a: try_end(c),
-                'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'snapshot': snapshot, 'coding': coding, 'new': new}
+                'install': install, 'back': lambda c, *a: back(c), 'uninstall': uninstall, 'rescue': rescue, 'settings': lambda c, *a: settings(c), 'design': design, 'data': data, 'snapshot': snapshot, 'coding': coding, 'massage': massage, 'new': new}
     if [a.lower() for a in args] == [AUTO]:
         auto()
         return 0

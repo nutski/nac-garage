@@ -89,7 +89,7 @@ ERG_OVIP_DNZ_BTEL_DAT_DG_HY_BAT_LEVEL9_000;Hybrid and electric;HY BAT LEVEL9;;
 ERG_OVIP_DT2_BTEL_HY_HISTO_PRESENT_000;Hybrid and electric;HY HISTO PRESENT;;
 ERG_OVIP_EBR_BTEL_PPS_MODE_CFG_000;i-Cockpit Amplify and massage;i-Cockpit Amplify;no|yes;1
 ERG_OVIP_EBQ_BTEL_MASSAGING_SEAT_CFG_000;i-Cockpit Amplify and massage;Massage in the front seats;no|yes;1
-ERG_OVIP_ET9_BTEL_MASS_SEAT_OPT_CFG_000;i-Cockpit Amplify and massage;Massage options;;1
+ERG_OVIP_ET9_BTEL_MASS_SEAT_OPT_CFG_000;i-Cockpit Amplify and massage;Massage options;driver only|passenger only|driver and passenger;1
 ERG_OVIP_EBP_BTEL_DYNAMIC_MODE_000;i-Cockpit Amplify and massage;DYNAMIC MODE;;
 ERG_OVIP_PPS_FACTORY_AMBIENCE_LEVEL_0;i-Cockpit Amplify and massage;PPS FACTORY AMBIENCE LEVEL 0;;
 ERG_OVIP_PPS_FACTORY_MEDIA_PLAYLIST_0;i-Cockpit Amplify and massage;PPS FACTORY MEDIA PLAYLIST 0;;

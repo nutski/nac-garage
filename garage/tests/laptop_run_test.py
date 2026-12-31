@@ -583,6 +583,42 @@ def table_of(rows):
         return (Path(folder)/'x').read_bytes()
 
 
+def part_massage(nac):
+    """which seats have massage, and the test that opens the car's own massage screen: scripts stand for the two little programs"""
+    sys.path.insert(0, str(APP/'tools'))
+    import which_car as W
+    nac.fresh()
+    tools, store = nac.top/'garage/tools', nac.r/'Data/mnt-wt'
+    log = nac.stub/'seat'
+    coded = lambda has, which: (tools/'garage-coding').write_text(f'#!/bin/sh\nfor x; do case $x in ca81) echo "$x {has}" ;; ca90) echo "$x {which}" ;; esac; done; echo "end $#"\n', newline='\n')      # noqa: E731
+    seat = lambda text: (tools/'garage-seat').write_text(f"#!/bin/sh\necho \"$*\" >>'{log.as_posix()}'\n{text}\n", newline='\n')      # noqa: E731
+    seat('echo passed on')
+    coded('01', '02')
+    code, said = nac.say('massage')
+    ok('massage, a NAC without the tables', (code, 'the NAC does not say' in said, nac.left()), (0, True, []))
+    (store/W.CODERS[0]).mkdir()
+    (store/W.CODERS[0]/'resource-table-cfg.itz').write_bytes(table_of({W.SEATS: (W.CODERS[0], 'secure', '0x0100ca81', 1), W.SEATS_OF: (W.CODERS[0], 'secure', '0x0100ca90', 1)}))
+    for has, which, words in (('01', '02', 'driver and passenger.'), ('01', '00', 'coding: driver.'), ('01', '01', 'coding: passenger.'), ('00', '02', 'none of the front seats'), ('01', '-', 'does not say'), ('-', '02', 'does not say'), ('01', '07', 'does not say')):
+        coded(has, which)
+        code, said = nac.say('massage')
+        ok(f'massage, coded {has} {which}', (code, words in said, nac.text(log), nac.left()), (0, True, None, []))
+    coded('01', '00')
+    code, said = nac.say('massage', 'passenger')
+    ok('massage passenger, but only the driver has it: nothing is sent', (code, 'Nothing was sent' in said, nac.text(log)), (1, True, None))
+    code, said = nac.say('massage', 'back')
+    ok('massage, not a seat', (code, 'massage driver or massage passenger' in said, nac.text(log)), (1, True, None))
+    code, said = nac.say('massage', 'driver')
+    ok('massage driver', (code, 'has passed it on' in said, 'Only while the car is parked' in said, nac.text(log), nac.left()), (0, True, True, 'driver', []))
+    for text, words in (('echo nobody took it; exit 1', 'did not pass it on'), ('exit 3', 'was not there'), ('exit 4', 'broke off'), ('exit 1', 'broke off'), (':', 'broke off')):
+        seat(text)
+        code, said = nac.say('massage', 'driver')
+        ok(f'massage driver, {text}', (code, words in said, 'has passed it on' in said, nac.left()), (1, True, False, []))
+    log.unlink()
+    (nac.r/MARK).write_bytes(b'02:00:00:99:99:99\0')
+    code, said = nac.say('massage', 'driver')
+    ok('massage, another NAC', (code, 'THIS IS NOT THE NAC' in said, nac.text(log)), (1, True, None))
+
+
 def part_coding(nac):
     """how the car is coded: a script stands for garage-coding, which keeps what it was asked and says 01 to all but a few"""
     sys.path.insert(0, str(APP/'tools'))
@@ -700,7 +736,7 @@ def part7(nac):
 
 
 def main():
-    parts = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5, '6': part6, '7': part7, '8': part_snapshot, '9': part_coding}
+    parts = {'1': part1, '2': part2, '3': part3, '4': part4, '5': part5, '6': part6, '7': part7, '8': part_snapshot, '9': part_coding, '10': part_massage}
     chosen = sys.argv[1:] or list(parts)
     if len(chosen) > 1:                                         # side by side: they wait most of the time
         running = [subprocess.Popen([sys.executable, '-X', 'utf8', __file__, p], stdout=subprocess.PIPE, stderr=subprocess.STDOUT) for p in chosen]

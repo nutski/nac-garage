@@ -23,6 +23,7 @@ from pathlib import Path
 KEYS = {'brand': 'ERG_OVIP_DME_BTEL_DAT_DG_BRAND_CFG_000', 'carline': 'ERG_OVIP_E3W_BTEL_DAT_DG_CARLINE_002', 'energy': 'ERG_OVIP_D32_BTEL_TYPE_ENERGIE_000'}
 SEATS = 'ERG_OVIP_EBQ_BTEL_MASSAGING_SEAT_CFG_000'                 # massage in the front seats, 0 or 1 (zone 212D, byte 1, mask 20). Its name says so; which program reads it was not found
 REAR = 'ERG_OVIP_BTEL_DAT_DG_HY_MELAR_000_1'                          # an electric motor at the back, 0 or 1 (zone 2134, byte 1, mask 02). The firmware's own list says "Presence of rear electric engine"
+SEATS_OF = 'ERG_OVIP_ET9_BTEL_MASS_SEAT_OPT_CFG_000'                # which of the two, for a car that has it: 0 driver, 1 passenger, 2 both. Read in the NAC's own program with the massage screens (checkMassageConfiguration)
 EXTRA = {'massage': SEATS, 'rear': REAR}
 CALLED = 'ERG_OIP_MMS_IPOD_IAP_SID_MODELIDENTIFIER'                  # brand, blank, project name: text
 BRANDS = ('Peugeot', 'Citro\u00ebn', 'DS', 'Toyota', 'Opel', 'Vauxhall', 'Holden', 'Fiat')
