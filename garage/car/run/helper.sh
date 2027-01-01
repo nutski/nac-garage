@@ -180,21 +180,82 @@ config() {                                      # KEY VALUE: one line of garage.
         massage_seats) case $v in driver|passenger|both) ;; *) refuse "Which seat?" ;; esac ;;
         carline) case $v in auto) v= ;; *) number "$v" 1 36 || refuse "Not a picture number." ;; esac ;;
         cold_oil) number "$v" 0 90 || refuse "Not a temperature." ;;
-        sport|papers|break|designs|switches|adjust) case $v in on|off) ;; *) refuse "On or off?" ;; esac ;;
+        sport|papers|break|designs|switches|adjust|detect) case $v in on|off) ;; *) refuse "On or off?" ;; esac ;;
         *) refuse "This setting is not changed from the screen." ;;
     esac
     stands; [ $? != 1 ] || refuse "Only while the car stands."
     old=$(tr -d '\r' <"$G/garage.conf") && [ -n "$old" ] || refuse "The settings could not be read. Nothing was changed."
     new=$(printf '%s\n' "$old" | with_line "$1" "$v") || new=
     [ "$1" != car ] || new=$(printf '%s\n' "$new" | with_line powertrain $kind | with_line like "") || new=      # they must fit the car
+    case $1 in car|carline) new=$(printf '%s\n' "$new" | with_line detect off) || new= ;; esac              # the owner's choice stays over what the car says
     [ -n "$new" ] && put "$G/garage.conf" "$new" || refuse "It could not be saved (no room?)."
     say "garage.conf: $1=$v"
+    [ "$1=$v" != detect=on ] || rm -f "$T/detected"        # read the car again now
     case $1 in
         adjust) show ;;                          # the page Mods reads what can be adjusted out of this list
         car|designs) echo "$1" >"$T/restart"     # the recorder and its helpers read these when they start; /tmp is empty after a restart
             answer 1 "Saved. Restart the NAC to show all of it." ;;
     esac
     answer 1 "Saved."
+}
+
+read_car() {                                    # how the car itself is coded, out of the NAC's store, into T/coding. It only reads; why: what went wrong
+    # the numbers under which this firmware keeps them, out of its own table (resource-table-cfg.itz): brand, carline, drive, massage, rear motor, which seats
+    grep -q '^BUILD_ID=.*NAC_SOC_SYS_44\.06\.44\.22_' "$R/etc/os-release" 2>/dev/null || { why="Reading the coding is only made for firmware 44.06.44.22."; return 1; }
+    out=$("$G/bin/garage-coding" 88a0 88b2 889a ca81 e581 d9a0 2>/dev/null) || { why="The car's settings store did not answer."; return 1; }
+    new=$(printf '%s\n' "$out" | {
+        while read -r id v; do
+            case $v in ([0-9a-f][0-9a-f]) ;; (*) continue ;; esac
+            case $id in (88a0) k=brand ;; (88b2) k=carline ;; (889a) k=energy ;; (ca81) k=massage ;; (e581) k=rear ;; (d9a0) k=seats ;; (*) continue ;; esac
+            echo "$k=$((0x$v))"
+        done
+    })
+    case $new in (*carline=*) ;; (*) why="The car has no coding stored."; return 1 ;; esac
+    put "$T/coding" "$new" || { why="It could not be kept."; return 1; }
+}
+coding() {                                      # for the tab Car Config
+    part settings; [ $# = 0 ] || refuse "Not understood."
+    read_car || refuse "$why"
+    answer 1 "Read from the car."
+}
+coded() { sed -n "s/^$1=\([0-9]*\)\$/\1/p" "$T/coding" 2>/dev/null; }
+detect() {                                      # garage.conf is set from what the car says: once after every start, unless detect=off
+    rm -f "$T/manual"                                        # why the owner has to set the car: told when Garage is opened (Home.qml)
+    ! tr -d '\r' 2>/dev/null <"$G/garage.conf" | grep -qx 'detect=off' || return 0
+    read_car || { say "car not read: $why"; echo "$why" >"$T/manual"; return 0; }
+    old=$(tr -d '\r' <"$G/garage.conf") && [ -n "$old" ] || return 0
+    brand=$(coded brand) line=$(coded carline)
+    case $(coded energy) in (0|1|2|5) drive=petrol ;; (3) drive=diesel ;; (4) drive=hybrid ;; (7) drive=electric ;; (*) drive= ;; esac
+    # Peugeot, and a carline that goes with this drive. The same table as NAC Companion and tools/which_car.py
+    model=
+    if [ "$brand" = 0 ]; then
+        case $line:$drive in
+            (6:petrol|6:diesel|30:petrol|30:diesel|26:hybrid|32:hybrid) model=3008 ;;
+            (7:petrol|7:diesel|31:petrol|31:diesel|27:hybrid|33:hybrid) model=5008 ;;
+            (20:petrol|21:petrol) model=508-petrol ;;
+            (20:diesel|21:diesel) model=508-diesel ;;
+            (28:hybrid|29:hybrid) model=508 ;;
+            (34:hybrid|35:hybrid) model=508-pse ;;
+            (22:petrol|22:diesel) model=208 ;;
+            (23:petrol|23:diesel) model=2008 ;;
+            (24:electric) model=e2008 ;;
+            (25:electric) model=e-208 ;;
+        esac
+    fi
+    [ -n "$model" ] || { say "car not in the list (brand $brand, carline $line, $drive): garage.conf stays as it is"; echo "This car is not in Garage's list." >"$T/manual"; return 0; }
+    folder=$((line+1)); case $line in (1[1-4]) folder=15 ;; esac
+    new=$old
+    keep_line() { new=$(printf '%s\n' "$new" | with_line "$1" "$2"); }
+    keep_line car "$model"; keep_line powertrain "$drive"; keep_line like ""; keep_line carline "$folder"
+    case $(coded massage) in (1) keep_line massage_coded on ;; (0) keep_line massage_coded off ;; esac
+    case $(coded rear) in (1) keep_line rear_coded on ;; (0) keep_line rear_coded off ;; esac
+    if [ "$(coded massage)" = 1 ]; then
+        case $(coded seats) in (0) keep_line massage_seats driver ;; (1) keep_line massage_seats passenger ;; (2) keep_line massage_seats both ;; esac
+    fi
+    [ "$new" != "$old" ] || return 0                       # nothing is written when nothing changed
+    put "$G/garage.conf" "$new" || { say "the car was read, but garage.conf could not be saved"; return 0; }
+    say "garage.conf set from the car: $model, $drive"
+    echo detect >"$T/restart"                              # the recorder reads garage.conf when the NAC starts
 }
 
 # ---- papers: inspection, insurance, vignettes, own reminders. DATA/papers.txt, one line a paper, twelve at most (car/qml/Dates.js reads it) ----
@@ -584,7 +645,7 @@ case $1 in
         [ "$x" = end ] || refuse "Not understood."
         set -- $words
         case $what in
-            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage|config) $what "$@" ;;
+            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage|config|coding) $what "$@" ;;
             show) visible "$@" ;;
             keep) rm -f "$S/asking" "$T/ask"; flush "$S"; say "change kept"; answer 1 "Kept." ;;
             told) rm -f "$S/news"; flush "$S"; answer 1 "Told." ;;          # the start page has shown what is in it
@@ -592,6 +653,7 @@ case $1 in
         esac ;;
     marks) shift; marks "$@" ;;
     measure) measure ;;
+    detect) trap 'rm -f "$T/helping"' EXIT; detect ;;
     apply)
         trap 'rm -f "$T/helping"' EXIT
         [ -s "$T/undo" ] || exit 0

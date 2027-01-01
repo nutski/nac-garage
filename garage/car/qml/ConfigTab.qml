@@ -17,8 +17,12 @@ Item {
     onPage_Changed: look()
     Component.onCompleted: look()
     function look() { if (page_ && page_.reader) page_.reader.read("/tmp/garage/restart", function(text) { if (tab && text !== "") tab.restart = true }) }
+    // A car the screen has no button for, like a 3008: its own name is shown and nothing else, so that a tap cannot rename it.
+    readonly property bool other: !!conf.car && ["508", "508-pse", "508-diesel", "e2008"].indexOf(conf.car) < 0
     readonly property var lines: [
-        {key: "car", name: "Car", note: "the drive recorder follows after a restart", names: ["508", "PSE", "DIESEL", "E-2008"], values: ["508", "508-pse", "508-diesel", "e2008"]},
+        {key: "detect", name: "Detect the car", note: "set car, drive, picture, massage and motor by what the car says", names: ["OFF", "ON"], values: ["off", "on"], unset: "on"},
+        other ? {key: "car", name: "Car", note: "set from the phone or the installer", names: [String(conf.car).toUpperCase()], values: [conf.car]}
+              : {key: "car", name: "Car", note: "the drive recorder follows after a restart", names: ["508", "PSE", "DIESEL", "E-2008"], values: ["508", "508-pse", "508-diesel", "e2008"]},
         {key: "massage", name: "Massage tiles", note: "AUTO: as the car's coding says", names: ["AUTO", "ON", "OFF"], values: ["auto", "on", "off"]},
         {key: "massage_seats", name: "Massage seats", note: "which of the two tiles", names: ["DRIVER", "PASS.", "BOTH"], values: ["driver", "passenger", "both"], unset: "both"},
         {key: "rear", name: "Rear motor", note: "for other hybrids; the 508 PSE always has it", names: ["AUTO", "ON", "OFF"], values: ["auto", "on", "off"]},
@@ -53,6 +57,7 @@ Item {
         return v !== undefined && v !== "" ? v : line.unset || (line.values ? line.values[0] : "0")
     }
     function choose(key, value) {
+        if (key === "car" && other) return
         var w = {}
         for (var k in waiting) w[k] = waiting[k]
         w[key] = value; waiting = w; said = null
@@ -67,6 +72,7 @@ Item {
         page_.reader.ask(wish(key, value), 10, function(ok, text) {
             if (!tab) return
             if (ok) tab.keep(key, value)
+            if (ok && (key === "car" || key === "carline")) tab.keep("detect", "off")
             if (ok && (key === "car" || key === "designs")) tab.restart = true
             var w = {}
             for (var k in tab.waiting) if (k !== key || tab.waiting[k] !== value) w[k] = tab.waiting[k]

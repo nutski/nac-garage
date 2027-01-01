@@ -19,6 +19,7 @@ Item {
     property var prices: []                       // one entry for each day a price began, see Format.js
     property var question: []                     // changed mods of this start that nobody said yes to yet
     property var news: null                       // what happened since Garage was open the last time (Mods.js), told once
+    property string manual: ""                    // why the car could not be read, so that its details are set by hand (helper.sh, detect)
     property string fault: ""                     // a page of Garage that cannot be opened
     property real massageAt: 0
     property string opening: ""                   // the seat whose massage screen was asked for, until there is an answer
@@ -69,6 +70,7 @@ Item {
         readMods()
         reader.read("/tmp/garage/ask", function(text) { garage.question = M.asked(text) })
         reader.read("/opt/garage/state/news", function(text) { garage.news = M.news(text) })
+        reader.read("/tmp/garage/manual", function(text) { garage.manual = text.trim() })
     }
     property string units: "metric"               // or uk. The tiles below ask for it, to be written anew when it changes; every other page is made anew when it opens
     property string chosen: "car"                 // car, metric or uk: car = as the car's own menu is set
@@ -251,6 +253,16 @@ Item {
                 garage.news = null
                 reader.write("/tmp/garage/request", Date.now() + " told end\n")        // nobody waits for the answer: if it is lost, it is told once more
                 if (mods) garage.open("Mods")
+            }
+        }
+        Sheet {                                   // the car could not be read: its details are the owner's to set. Not with Detect the car: OFF
+            visible: garage.manual !== "" && garage.conf.detect !== "off" && garage.news === null && !garage.question.length && garage.fault === ""
+            title: "Set your car's details"
+            text: garage.manual + " Check the car, massage and rear motor in Settings, Config. Detect the car: OFF there stops this message."
+            buttons: ["Settings", "Close"]
+            onChosen: {
+                garage.manual = ""
+                if (number === 0) garage.open("Settings")
             }
         }
         Sheet {

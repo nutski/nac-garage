@@ -415,7 +415,8 @@ look() {                                        # a look every 2 s; while all is
             was=$beat; read -r beat <"$T/bands"; still=$((still+1)); [ "$beat" = "$was" ] || still=0
             [ $still -lt 4 ] || bands_back
         fi
-        if [ -s "$T/request" ]; then helper request; elif [ -s "$T/undo" ] && [ "$up" -ge $UNDO ]; then helper apply; fi
+        if [ -s "$T/request" ]; then helper request; elif [ -s "$T/undo" ] && [ "$up" -ge $UNDO ]; then helper apply
+        elif [ ! -e "$T/detected" ] && [ "$up" -ge $CONFIRM ] && [ -x "$G/bin/garage-coding" ] && ! helping; then : >"$T/detected"; helper detect; fi      # what the car says, once
         if [ $measures -lt 40 ] && [ "$up" -ge $measure_at ]; then measure; fi
         if [ -n "$missing" ]; then
             since=

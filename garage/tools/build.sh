@@ -17,6 +17,7 @@ for what in ${*:-pc nac}; do
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o tools/garage-look reader/look.c            # these two are not in car: they are not installed
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o tools/garage-coding reader/coding.c
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o car/bin/garage-seat reader/seat.c
+             "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o car/bin/garage-coding reader/coding.c     # helper.sh, for the tab Car Config
              "$zig" cc -target arm-linux-musleabihf -mcpu=cortex_a9 -static -s $flags -o tools/garage-keys reader/keys.c ;;                  # not installed either
     esac
 done

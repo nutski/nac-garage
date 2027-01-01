@@ -122,7 +122,8 @@ Page {
             Tab { name: "Prices"; showTabButton: page.has.known; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: prices },
             Tab { name: "Garage"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: own },
             Tab { name: "Pages"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: parts },
-            Tab { name: "Config"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: ConfigTab { page_: page } }
+            Tab { name: "Config"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: ConfigTab { page_: page } },
+            Tab { name: "Car Config"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: CarTab { page_: page } }
         ]
     }
     onHasChanged: if (garage && !has.known) tabs.switchToTab(1)          // without a known car there is nothing to have a price
