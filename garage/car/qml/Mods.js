@@ -19,7 +19,7 @@ var INFO = {
     "28": {name: "Front and rear camera", again: true, text: "The camera picture over the whole width of the screen, sharper and with more contrast. Pressing the Car key twice opens the front camera. Only for cars with a camera in front and one behind, so not for the e-2008. If it makes trouble it switches itself off, and the car's own picture is back."},
     "29": {name: "Battery over the phone", text: "The battery over Android Auto and CarPlay, at the right: as a card, small, or as a panel. Swipe down from the upper edge at the right to call it, and once more to take it away; it stays as you left it. Needs \u201cPhone on the whole screen\u201d."}
 }
-var NOT_FOR = {"29": ["508-diesel"], "08": ["508", "508-pse", "508-diesel"], "28": ["e2008", "508-pse", "508-diesel"]}       // 08 draws the picture of one rear camera (VisioPark 1), 28 those of a front and a rear one (VisioPark 2)
+var NOT_FOR = {"29": ["508-diesel"], "08": ["508", "508-pse", "508-diesel"], "28": ["e2008", "508-diesel"]}       // 08 draws the picture of one rear camera (VisioPark 1), 28 those of a front and a rear one (VisioPark 2)
 var WHEN = "A change counts after the next restart of the NAC."
 
 function name(id, mod) {                          // a mod newer than this list: by the name of its folder, "11-lane-colours" -> "11 lane colours"
