@@ -16,19 +16,22 @@ Page {
     readonly property var has: garage ? garage.has : Car.NOTHING
     readonly property bool tyres: [660, 661, 662, 663, 664].some(function(k) { return car[k] !== undefined })      // the 508 has never sent anything about them
     title: "12 V & alerts"
+    function on(screen) { return !garage || garage.screenOn("health", screen) }        // Settings, Pages
+    onGarageChanged: if (garage) tabs.switchToTab(garage.firstScreen("health"))
 
     Timer {
         interval: 10000; repeat: true; running: page.reader !== null && page.reader.running; triggeredOnStart: true
         onTriggered: page.reader.json("/tmp/garage/reader.json", function(x) { if (x && page) page.status = x })
     }
     TabView {
+        id: tabs
         anchors.fill: parent
         buttonAreaVisible: false
         initialIndex: 0
         tabs: [
-            Tab { name: "12 V battery"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: battery },
-            Tab { name: "Alerts"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: alerts },
-            Tab { name: "Service"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: service }
+            Tab { name: "12 V battery"; showTabButton: page.on("battery"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: battery },
+            Tab { name: "Alerts"; showTabButton: page.on("alerts"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: alerts },
+            Tab { name: "Service"; showTabButton: page.on("service"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: service }
         ]
     }
     Component {

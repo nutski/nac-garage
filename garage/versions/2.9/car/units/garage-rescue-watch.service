@@ -1,0 +1,21 @@
+# Garage: the recovery, second part. Notes whether this start turned out good and whether the NAC was shut down properly. Ends by itself
+# after half an hour, or when somebody has opened Garage: then the screen works.
+[Unit]
+Description=Garage recovery (is this start good?)
+ConditionPathExists=!/run/prohibit_service_start
+DefaultDependencies=no
+After=garage-rescue.service garage.service opt.mount
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Type=simple
+Nice=10
+Restart=on-failure
+RestartSec=5
+StartLimitInterval=600
+StartLimitBurst=5
+ExecStart=/bin/sh -c 'test -e /opt/garage-rescue/rescue.sh || exit 0; exec /bin/sh /opt/garage-rescue/rescue.sh watch'
+
+[Install]
+WantedBy=oip-cpi-mandatory.target

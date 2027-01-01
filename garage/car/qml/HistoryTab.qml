@@ -24,12 +24,32 @@ Item {
     readonly property var list: {                 // what the bars show
         if (!byYear) return days
         var out = []
-        for (var m = 0; m < 12; m++) out.push(all[F.monthKey(year, m)] || F.sum([]))
+        for (var m = 0; m < 12; m++) out.push(whole_[F.monthKey(year, m)] || F.sum([]))
         return out
+    }
+    // months.csv still has the kWh of a drive that is left out now (Format.js, broken): such a month is added up again from its drives, if they are all there
+    property var mended: ({})
+    readonly property var whole_: { var o = {}; for (var k in all) o[k] = mended[k] || all[k]; return o }         // the months, the mended ones in their place
+    onByYearChanged: mend()
+    function mend() {
+        if (!ready || !reader || !byYear) return
+        Object.keys(all).forEach(function(key) {
+            if (key.slice(0, 4) !== String(year) || mended[key]) return
+            reader.read("/opt/garage/data/drives-" + key + ".csv", function(text) {
+                if (!tab) return
+                var list_ = F.drives(text), sums = F.sum(list_)
+                if (!sums.nokwh || !all[key] || list_.length !== all[key].drives) return
+                var out = {}
+                for (var k in mended) out[k] = mended[k]
+                out[key] = sums
+                mended = out
+            })
+        })
     }
     readonly property var total: F.unknown(F.sum(!byYear && !drives.length && all[shown] ? [all[shown]] : list))     // a month whose drives made room: its sums are still there
     // the car's bars end before a drive does: then the kWh are for less than the whole distance, and it is said for how much
     readonly property string part: has.battery && total.used !== undefined && total.covered < 0.97 * total.km ? ", for " + F.fixed(F.distance(total.covered)) + " of " + F.unit(total.km, 0, "km") : ""
+    readonly property string without: has.battery && total.nokwh ? " \u00b7 " + total.nokwh + (total.nokwh === 1 ? " drive" : " drives") + " without kWh" : ""
     readonly property int places: byYear ? 12 : new Date(year, month + 1, 0).getDate()
     readonly property bool newest: byYear ? year >= today.getFullYear() : year * 12 + month >= today.getFullYear() * 12 + today.getMonth()
     readonly property bool oldest: { var k = Object.keys(all).sort()[0] || "9999-99"; return byYear ? String(year) <= k.slice(0, 4) : F.monthKey(year, month) <= k }
@@ -67,7 +87,7 @@ Item {
     readonly property real high: F.roundUp(Math.max(1, Math.max.apply(null, net.concat([0]))))
     readonly property real most: Math.max.apply(null, pick("back").concat([0]))
     readonly property real litres: Math.max(0.5, Math.max.apply(null, pick("litres").concat([0])))
-    readonly property var cost: !prices.length ? ({}) : byYear ? ofYear(year, all, split) : F.cost(drives, prices)
+    readonly property var cost: !prices.length ? ({}) : byYear ? ofYear(year, whole_, split) : F.cost(drives, prices)
     function ofYear(year, all, split) {
         var sums = {}
         for (var m = 0; m < 12; m++) {
@@ -79,7 +99,8 @@ Item {
         return sums
     }
     onPricesChanged: splitUp()
-    onAllChanged: splitUp()
+    onAllChanged: { splitUp(); mend() }
+    onYearChanged: mend()
     function splitUp() {                          // these few months cannot be worked out from their sums
         if (!ready || !reader || !prices.length) return
         Object.keys(all).filter(function(key) { return !F.monthPrice(prices, key) }).forEach(function(key) {
@@ -117,7 +138,7 @@ Item {
     }
     Row {                                         // back and forward in time
         anchors { right: parent.right; rightMargin: 24 * u } y: 6 * u
-        Text1 { anchors.verticalCenter: parent.verticalCenter; size: 28 * u; color: Style.ambiance.color_info; text: (tab.has.battery ? "kWh" : "Litres") + (tab.byYear ? " per month" : " per day") + tab.part }
+        Text1 { anchors.verticalCenter: parent.verticalCenter; size: 28 * u; color: Style.ambiance.color_info; text: (tab.has.battery ? "kWh" : "Litres") + (tab.byYear ? " per month" : " per day") + tab.part + tab.without }
         Repeater {
             model: ["\u2039", "\u203a"]
             Item {

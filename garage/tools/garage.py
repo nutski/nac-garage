@@ -99,10 +99,10 @@ def ssh(car, command, data=b''):
         stop('THE CONNECTION BROKE OFF. Nothing was changed. Please try again.')
     if done.returncode == 255 and there:
         stop('THE CONNECTION BROKE OFF in the middle. What was begun is finished by the NAC itself. Wait a minute, connect the laptop to\n'
-             f'the OPEN-MY-NAC Wi-Fi again and look: {LOOK.format(car=car)}      (a restart of the NAC is always allowed)')
+             f'the car again and look: {LOOK.format(car=car)}      (a restart of the NAC is always allowed)')
     if not there:
-        stop('NO CONNECTION. Nothing was changed on the car. Check that the laptop is on the OPEN-MY-NAC Wi-Fi, that the board is in\n'
-             "the NAC's USB port, that the NAC is on and that no other window is connected to it.")
+        stop('NO CONNECTION. Nothing was changed on the car. Check that the laptop is on the OPEN-MY-NAC Wi-Fi with the board in the\n'
+             "NAC's USB port, or in the same Wi-Fi as the car; that the NAC is on and that no other window is connected to it.")
     return done.returncode, out
 
 
@@ -919,7 +919,8 @@ def massage(car, seat='', *_):
 
 def whole(name, line):
     """Is this a line as the recorder writes it? A power cut may have left half a line, or one of zeros."""
-    w, (least, begin, end) = line.split(';'), {'d': (22, 0, 10), 'm': (9, 1, 9), 'b': (4, 1, 3), 'c': (7, 0, 4)}.get(name[0], (5, 1, 4))       # drives, months, best, charges, prices
+    w = line.split(';')
+    least, begin, end = (23, 1, 23) if name == 'marks.csv' else {'d': (22, 0, 10), 'm': (9, 1, 9), 'b': (4, 1, 3), 'c': (7, 0, 4)}.get(name[0], (5, 1, 4))       # charges and refuellings; drives, months, best, charges, prices
     try:
         return len(w) >= least and all(math.isfinite(float(x)) for x in w[begin:end])
     except ValueError:
@@ -927,9 +928,10 @@ def whole(name, line):
 
 
 def rows(text, name):
-    """{first number or word of a line: the line}, only whole ones, without the head"""
+    """{first number or word of a line: the line}, only whole ones, without the head. A mark has its time behind its kind: the key is "time;kind", so they sort by time"""
     lines = text.decode('utf-8', 'replace').split('\n')[:-1]      # what stands behind the last line end was cut off
-    return {x.split(';')[0]: x for x in (y.rstrip('\r') for y in lines) if x and x[0] != '#' and whole(name, x)}
+    key = (lambda x: ';'.join(x.split(';')[1::-1])) if name == 'marks.csv' else (lambda x: x.split(';')[0])
+    return {key(x): x for x in (y.rstrip('\r') for y in lines) if x and x[0] != '#' and whole(name, x)}
 
 
 def head_of(*texts):
@@ -945,9 +947,10 @@ def data(car, what=''):
     target.mkdir(parents=True, exist_ok=True)
     for name, new in got.items():
         f = target/name
-        listed = name.endswith('.csv') or name == 'papers.txt'       # the others are what the reader has learned: any change keeps the one from before
+        listed = name.endswith('.csv') or name == 'papers.txt'       # the others are what the reader has learned: any change keeps the one from before ...
+        state = name in ('since.txt', 'ignition.txt')                # ... but not what only says how things were a moment ago
         old = f.read_bytes() if f.exists() else b''
-        if (len(old) > len(new) or set(rows(old, name))-set(rows(new, name))) if listed else old and old != new and name.endswith('.txt'):
+        if (len(old) > len(new) or set(rows(old, name))-set(rows(new, name))) if listed else not state and old and old != new and name.endswith('.txt'):
             kept = target/f'{f.stem}-before-{datetime.date.today()}{f.suffix}'     # something that is here is not on the NAC any more: keep both
             while kept.exists():
                 kept = kept.with_name(kept.stem+'x'+f.suffix)
@@ -965,13 +968,13 @@ def month_line(month, drives):
 
 def data_back(car, there, folder):
     """Puts drives that are only on this PC on the NAC again. What the NAC has stays, line by line."""
-    here = {f.name: f.read_bytes() for f in folder.glob('*.*') if re.fullmatch(r'drives-20\d\d-\d\d\.csv|(months|prices|best|charges)\.csv|(climate|sign|papers)\.txt', f.name)} if folder.exists() else {}
+    here = {f.name: f.read_bytes() for f in folder.glob('*.*') if re.fullmatch(r'drives-20\d\d-\d\d\.csv|(months|prices|best|charges|marks)\.csv|(climate|sign|papers)\.txt', f.name)} if folder.exists() else {}
     if not here:
         stop(f'There are no drives of the {car} on this PC ({folder}).')
     upto = there.get('removed.txt', b'').decode('ascii', 'replace').strip()       # months the NAC took away to keep within data_cap_mb
     for f in sorted(folder.glob('*-before-*.csv')):              # what "data" put aside, because the NAC had less by then
         name = f.name.split('-before-')[0]+'.csv'
-        if re.fullmatch(r'drives-20\d\d-\d\d\.csv|(months|prices|charges)\.csv', name):
+        if re.fullmatch(r'drives-20\d\d-\d\d\.csv|(months|prices|charges|marks)\.csv', name):
             old, now = f.read_bytes(), here.get(name, b'')
             lines = {**rows(old, name), **rows(now, name)}
             here[name] = ('\n'.join([head_of(now, old)]+[lines[k] for k in sorted(lines)])+'\n').encode()
@@ -983,7 +986,7 @@ def data_back(car, there, folder):
               'choose "no limit" for that room (Settings, then Install), restart the NAC, and do this again.')
     new, added = {}, 0
     for name, text in here.items():
-        if name.startswith('drives-') or name in ('months.csv', 'prices.csv', 'charges.csv'):
+        if name.startswith('drives-') or name in ('months.csv', 'prices.csv', 'charges.csv', 'marks.csv'):
             lines = {**rows(text, name), **rows(there.get(name, b''), name)}
             new[name] = '\n'.join([head_of(there.get(name, b''), text)]+[lines[k] for k in sorted(lines)])+'\n'
             if name.startswith('drives-'):

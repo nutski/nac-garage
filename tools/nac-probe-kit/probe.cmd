@@ -65,7 +65,7 @@ exit /b 0
 :bad
 echo.
 echo THE COPY IS NOT COMPLETE (%MISSING% is missing). Nothing was changed on the car.
-echo Is the laptop on the board's Wi-Fi, is the NAC on, and is no other window connected to it? Then run the same command again.
+echo Is the laptop on the board's Wi-Fi (or in the same Wi-Fi as the car), is the NAC on, and is no other window connected to it? Then run the same command again.
 del "%FILE%" "%FILE%.list.txt" 2>nul
 exit /b 1
 

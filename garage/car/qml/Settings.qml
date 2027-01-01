@@ -1,8 +1,9 @@
-// Settings: what electricity and petrol cost, whether drives are recorded, and when the car asks for its cable. Saved by helper.sh a moment after the last change.
+// Settings: what electricity and petrol cost, whether drives are recorded, when the car asks for its cable, and what Garage shows (Parts.js). Saved by helper.sh a moment after the last change.
 import QtQuick 2.0
 import UiKit 1.0
 import "Format.js" as F
 import "Car.js" as Car
+import "Parts.js" as P
 
 Page {
     id: page
@@ -65,7 +66,20 @@ Page {
         }
         // what the tile opens first: the start page, the page Live, or a design that was chosen on the page "Designs"
         readonly property string first: page.garage ? page.garage.first : ""
-        readonly property var firsts: ["START PAGE", "LIVE"].concat(first && first !== "live" ? [first.toUpperCase()] : [])
+        readonly property var firsts: {               // only what is there to open: a hidden page is not offered
+            var list = [{label: "START PAGE", name: ""}]
+            if (page.garage && page.garage.shows("live")) list.push({label: "LIVE", name: "live"})
+            if (first && first !== "live" && page.garage && page.garage.part("designs")) list.push({label: first.toUpperCase(), name: first})
+            return list
+        }
+        readonly property int chosenFirst: { for (var i = 0; i < firsts.length; i++) if (firsts[i].name === first) return i; return 0 }
+        // on | off for a page or a screen (key: its name in Parts.js)
+        function showPart(key, on) {
+            if (page.reader.asking !== "") return
+            var app = key.split(".")[0]
+            if (!on && key !== app && P.screens(app, page.garage.partsHas, page.garage.conf, page.garage.kept).length < 2) { good = false; said = "The last screen stays. Switch the whole page off instead."; return }
+            page.reader.ask("show " + key + " " + (on ? "on" : "off"), 10, function(ok, text) { tab.good = ok; tab.said = text; if (ok && page && page.garage) page.garage.readKept() })
+        }
         function opens(name) {
             if (page.reader.asking !== "") return
             page.reader.ask("design " + name, 10, function(ok, text) { tab.good = ok; tab.said = text; if (ok) page.garage.first = name === "none" ? "" : name })
@@ -107,6 +121,7 @@ Page {
         tabs: [
             Tab { name: "Prices"; showTabButton: page.has.known; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: prices },
             Tab { name: "Garage"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: own },
+            Tab { name: "Pages"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: parts }
             Tab { name: "Config"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: ConfigTab { page_: page } }
         ]
     }
@@ -177,9 +192,9 @@ Page {
                 u: page.u; name: "Garage opens with"; note: "what you see first"
                 Choice {
                     anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                    u: page.u; wide: 210 * u; names: tab.firsts
-                    chosen: tab.first === "" ? 0 : tab.first === "live" ? 1 : 2
-                    onPicked: if (number < 2) tab.opens(number ? "live" : "none")
+                    u: page.u; wide: 210 * u; names: tab.firsts.map(function(x) { return x.label })
+                    chosen: tab.chosenFirst
+                    onPicked: { var to = tab.firsts[number].name; if (to === "" || to === "live") tab.opens(to || "none") }
                 }
             }
             SettingsLine {
@@ -208,6 +223,41 @@ Page {
             elide: Text.ElideRight
             color: tab.good ? Style.ambiance.color_info : Style.ambiance.color_orange
             text: tab.said
+        }
+    } }
+    Component { id: parts; Item {
+        id: sheet
+        property string app: ""                   // the page whose screens are listed; "": the pages
+        readonly property var list: page.garage ? P.rows(app, page.garage.partsHas, page.garage.conf, page.garage.kept) : []
+        readonly property int half: Math.ceil(list.length / 2)         // two columns
+        Item {                                    // the way back from the screens of a page
+            visible: sheet.app !== ""
+            x: 25 * u; width: 420 * u; height: 64 * u
+            Rectangle { anchors.fill: parent; color: Style.ambiance.global_button_background_color_down; visible: back.pressed }
+            Text1 { anchors.verticalCenter: parent.verticalCenter; size: 34 * u; color: Style.ambiance.color_info; text: sheet.app ? "\u2039 " + P.app(sheet.app).name : "" }
+            MouseArea { id: back; objectName: "pages back"; anchors.fill: parent; onClicked: { sheet.app = ""; tab.said = "" } }
+        }
+        Repeater {
+            model: sheet.list.length
+            Item {
+                id: row
+                readonly property var line: sheet.list[index] || ({key: "", name: "", shown: false, more: false})
+                x: 25 * page.u + (index < sheet.half ? 0 : sheet.width / 2)
+                y: (sheet.app === "" ? 4 : 68) * page.u + (index < sheet.half ? index : index - sheet.half) * 72 * page.u
+                width: sheet.width / 2 - 50 * page.u; height: 72 * page.u
+                Text1 { anchors.verticalCenter: parent.verticalCenter; width: parent.width - pick.width - 20 * page.u; elide: Text.ElideRight; size: 34 * page.u
+                        text: row.line.name + (row.line.more ? "  \u203a" : "") }
+                MouseArea { objectName: "screens " + row.line.name; anchors { left: parent.left; top: parent.top; bottom: parent.bottom; right: pick.left } enabled: row.line.more; onClicked: { tab.said = ""; sheet.app = row.line.key } }          // the list changes and this row is gone: last
+                Choice { id: pick; anchors { right: parent.right; verticalCenter: parent.verticalCenter } u: page.u * 0.82; wide: 100 * page.u; names: ["OFF", "ON"]; chosen: row.line.shown ? 1 : 0; onPicked: tab.showPart(row.line.key, number === 1) }
+                Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_3 }
+            }
+        }
+        Text1 {
+            x: 25 * u; y: 446 * u; width: parent.width - 50 * u
+            size: 27 * u
+            elide: Text.ElideRight
+            color: tab.said && !tab.good ? Style.ambiance.color_orange : Style.ambiance.color_info
+            text: tab.said ? tab.said : "A page that is off still records. About, Mods and Settings are always there."
         }
     } }
     Connections { target: page.garage; ignoreUnknownSignals: true; onPricesChanged: tab.begin() }

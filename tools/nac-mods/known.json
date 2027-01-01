@@ -1,8 +1,8 @@
 {
- "release": "0dbab89",
- "when": "2026-12-29",
- "tag": "Nac_Unchained_v2.1",
- "files_sha256": "d3cd815c4b95587bfb6dfb6ba12920dfe58645e138c875fa4153c3ae77676f31",
+ "release": "4529d9a",
+ "when": "2026-12-31",
+ "tag": "Nac_Unchained_v2.2",
+ "files_sha256": "c9ac5edeb3b943813f8b7f4c4139cad2eaaf2de42fc8e453a63a545d58d9c91d",
  "scripts": {
   "01": "581232c2f5e9301ff42fc84392a3099e",
   "02": "897f7be8d6e5560d1afb8a878fa65523",
@@ -11,9 +11,30 @@
   "05": "0785b1cdccfc4dd20f0db6c4d51b32cd",
   "06": "c62e16fb0c6fab7df79abfbfc14a7a83",
   "07": "105653888f30e66ab11e3fef81b2a8af",
-  "08": "fc3bf40d77f46b3dbcc5b3b6b272e4b9",
+  "08": "5548e87f5aa6ddf50f1d7386a1cccb9d",
   "09": "19457c7b5a954942b043f8e5829fbe5b",
-  "10": "da976d6b9664e2a40ebe7594b316a25d"
+  "10": "230f4e78dc9e1d8fafe9346ab57b0c00"
  },
- "commit": "0dbab89d05477b4f193b07cac422ad7b5361a1aa"
+ "commit": "4529d9a379d20d9b103420f7f28a543728776177a803bdb6ef850331106b755b",
+ "older": [
+  {
+   "release": "0dbab89",
+   "when": "2026-12-29",
+   "tag": "Nac_Unchained_v2.1",
+   "files_sha256": "d3cd815c4b95587bfb6dfb6ba12920dfe58645e138c875fa4153c3ae77676f31",
+   "scripts": {
+    "01": "581232c2f5e9301ff42fc84392a3099e",
+    "02": "897f7be8d6e5560d1afb8a878fa65523",
+    "03": "5ea14b83ff7b742ae2bf56d3e25f31f1",
+    "04": "9cbe511cea1caafe3d32ea71c4cc1b39",
+    "05": "0785b1cdccfc4dd20f0db6c4d51b32cd",
+    "06": "c62e16fb0c6fab7df79abfbfc14a7a83",
+    "07": "105653888f30e66ab11e3fef81b2a8af",
+    "08": "fc3bf40d77f46b3dbcc5b3b6b272e4b9",
+    "09": "19457c7b5a954942b043f8e5829fbe5b",
+    "10": "da976d6b9664e2a40ebe7594b316a25d"
+   },
+   "commit": "0dbab89d05477b4f193b07cac422ad7b5361a1aa"
+  }
+ ]
 }

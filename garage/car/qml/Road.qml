@@ -3,6 +3,7 @@
 import QtQuick 2.0
 import UiKit 1.0
 import "Land.js" as Land
+import "Format.js" as F
 
 Canvas {
     id: road
@@ -11,7 +12,7 @@ Canvas {
     property real length: 0                       // of the drive in seconds, as the landscape has it
     readonly property var live: course ? course.live : ({})
     readonly property var pieces: !course || !live.drive || !(length > 0) ? [] : Land.road(course.drive.high, course.drive.column || 60, Math.max(60, length), live.drive.rise)
-    visible: pieces.length > 0
+    visible: pieces.length > 0 && F.hillsShown()          // "Hills" off: no line about them
     onPiecesChanged: if (visible) requestPaint()
     onVisibleChanged: if (visible) requestPaint()
     onPaint: {

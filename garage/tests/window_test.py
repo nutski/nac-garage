@@ -120,7 +120,7 @@ def main():
 
         if PART == 'a':
             older = nac.ws/'older/garage.conf'; older.parent.mkdir(); older.write_text('car=older\npowertrain=petrol\nsport=on\n', encoding='utf-8')
-            ok('an older settings file: a switch it does not have is as in the template', [W.parts_of('older')[k] for k in ('sport', 'settings', 'papers', 'break')], [True, True, True, False]); shutil.rmtree(older.parent)
+            ok('an older settings file: a switch it does not have is as in the template', [W.parts_of('older')[k] for k in ('sport', 'papers', 'break')] + ['settings' in W.parts_of('older')], [True, True, False, False]); shutil.rmtree(older.parent)
             ok('pictures to choose: hybrids and electric cars, none for a diesel', [len(W.pictures(c)) for c in ('508', 'e2008', '508-diesel')], [6, 2, 0])
             older.parent.mkdir(); older.write_text('car=older\npowertrain=hybrid\nscreen=7\n', encoding='utf-8'); ok('and none on the small screen', W.pictures('older'), []); shutil.rmtree(older.parent)
             # ---- the car
@@ -165,10 +165,13 @@ def main():
             press('Back up'); ok('the backup, then the settings', where(), ('settings', '\u2713\u2713\u27134567')); has('no Garage there', said(), 'No Garage on it yet', 'They go to the car with Garage'); shot('6-settings')
             ok('no old button', 'What it shows' in said(), False); press('Values'); shot('6-values'); w.form[2]['price_kwh'].set('abc'); press('Keep these settings')
             has('a price that is none', said(), 'is a number like 1.30'); ok('nothing was saved', (W.chosen('ds-3'), 'abc' in conf.read_text(encoding='utf-8')), (False, False))
-            ok('an electric car has no litre', ('a kWh' in said(), 'a litre' in said(), 'Engine "cold"' in said()), (True, False, False)); w.form[2]['price_kwh'].set('1,30'); press('lei'); press('Connectivity')
+            ok('an electric car has no litre', ('a kWh' in said(), 'a litre' in said(), 'Engine "cold"' in said()), (True, False, False)); w.form[2]['price_kwh'].set('1,30')
+            has('the weight Garage takes, of the sister car', said(), 'empty: about 1640'); w.form[2]['mass_kg'].set('700'); press('Keep these settings')
+            has('a weight that is none', said(), 'a whole number of kg from 800 to 3500'); ok('nothing was saved', (W.chosen('ds-3'), 'mass_kg=700' in conf.read_text(encoding='utf-8')), (False, False))
+            w.form[2]['mass_kg'].set(' 1780 '); press('lei'); press('Connectivity')
             press('Car picture'); shot('6-picture'); ok('the electric ones only', [x in said() for x in ('Automatic', 'e-208', 'PSE')], [True, True, False]); press('e-208')
             press('Keep these settings'); ok('saved, then install', where(), ('install', '\u2713\u2713\u2713\u2713567'))
-            ok('in the file', [x in conf.read_text(encoding='utf-8').splitlines() for x in ('price_kwh=1.30', 'money=lei', 'tile=connectivity', 'settings=on', 'papers=on', 'sport=off', 'picture=26')], [True]*7); shot('6-install')
+            ok('in the file', [x in conf.read_text(encoding='utf-8').splitlines() for x in ('price_kwh=1.30', 'money=lei', 'tile=connectivity', 'settings=on', 'papers=on', 'sport=off', 'picture=26', 'mass_kg=1780')], [True]*8); shot('6-install')
             # ---- try, install, and the first start
             press('Only try it'); has('the question, in garage.py\'s own words', said(), 'Shall I go on?', "out of the NAC's memory", 'Only with the car parked'); press('Yes, go on'); ok('it is shown out of the memory', (nac.pages(), w.state['trying']), ('own own', True)); press('End the trial'); ok('and gone again', nac.pages(), 'stock stock')
             press('Install'); shot('7-question'); press('No'); ok('NO: NOTHING IS DONE', (nac.g.exists(), nac.units(), where()), (False, 0, ('install', '\u2713\u2713\u2713\u2713567'))); has('and said', said(), 'Nothing was done.')
@@ -182,6 +185,33 @@ def main():
             press('Keep it'); ok('less than two minutes: one more trial start', (w.page, nac.text(nac.s/'off')), ('again', 'only trial starts so far')); shot('10-again'); press('Another trial start'); ok('it is prepared', (w.page, nac.text(nac.s/'once')), ('restart', 'yes'))
             (nac.s/'once').unlink(); (nac.s/'good').write_text(nac.text(nac.g/'run/version')+'\n', newline='\n'); press('It is on again'); press('Keep it'); ok('SWITCHED ON', ((nac.s/'off').exists(), where()), (False, ('done', '\u2713'*7))); shot('11-done')
             opened, real_open = [], W.webbrowser.open; W.webbrowser.open = opened.append; press('\u2615 Buy me a coffee', False); W.webbrowser.open = real_open; ok('the coffee, only when asked for', opened, ['https://revolut.me/bogdanp4w'])
+            mods_tool = APP.parent/'tools/nac-mods/mods.py'
+            if mods_tool.exists():                                # the page Mods: what the car says of its cameras decides what can be chosen
+                spec = importlib.util.spec_from_file_location('mods', mods_tool); W.M = importlib.util.module_from_spec(spec); spec.loader.exec_module(W.M)
+                sent, w.mods_ok = [], lambda: True
+                w.mods_do = lambda words, *a: sent.append(words)
+
+                def looked(car, on='', kept='', cameras='?', screen='?', firmware='?'):
+                    w.car, w.wanted, w.mods_seen = car, None, None
+                    w.command = lambda words, doing, then, **more: then(0, f'ON {on}\nOF {W.M.releases()[0][0]}\nKEPT {kept}\nCAMERAS {cameras}\nSCREEN {screen}\nFIRMWARE {firmware}\n')
+                    w.mods_look(); w.root.update(); seen.extend(texts())
+                    return [x for x in texts() if x == 'none' or x.startswith(('08 (', '28 (', '30 ('))]
+                real = w.command
+                ok('two cameras: 08 or 28, never a tick for each', looked('508', cameras='2', screen='1920', firmware=W.M.CAMERA_FW), ['none', '08 (VP1 and VP2)', '28 (other choice for VP2)']); shot('16-mods-two')
+                has('and said', said(), 'front and a rear camera (VisioPark 2)', 'tried in a 508', '10 with 08 on two cameras')
+                ok('one camera: 08, and the e-2008 has 30', looked('e2008', cameras='1', screen='1920', firmware=W.M.CAMERA_FW), ['none', '08 (VP1 and VP2)']+(['30 (e-2008)'] if W.M.own('30') else [])); shot('16-mods-one')
+                has('and said', said(), 'one rear camera (VisioPark 1)')
+                ok('a car that does not say: both', looked('3008'), ['none', '08 (VP1 and VP2)', '28 (other choice for VP2)']); shot('16-mods-unknown'); has('and said', said(), 'and, new, for two (VisioPark 2)')
+                ok('a narrow screen with two cameras: 28 only', looked('3008', cameras='2', screen='1280'), ['none', '28 (other choice for VP2)'])
+                ok('another firmware: 08 only', looked('3008', cameras='2', screen='1920', firmware='44.06.44.22'), ['none', '08 (VP1 and VP2)'])
+                ok('a 508 that does not say has two', looked('508'), ['none', '08 (VP1 and VP2)', '28 (other choice for VP2)'])
+                press('28 (other choice for VP2)'); press('10  Navi key and music extras'); w.mods_install()
+                ok('the choice and the ticks go to the tool', sent[-1:], [['install', '+10', '+28']])
+                looked('e2008', kept='01 08', cameras='1'); ok('what was there is chosen', w.camera.get(), '08')
+                press('none'); w.mods_install(); ok('none: the camera is left out', sent[-1:], [['install', '+01', '-08']])
+                has('both camera mods by hand: said, and only the way out', (looked('508', on='08 28', cameras='2'), said())[1], 'Two camera mods are on this car (08 and 28)', 'Remove the old mods')
+                ok('nothing to install then', 'Install the ticked mods' in said(), False); shot('16-mods-both')
+                w.command = real
         if PART == 'c':
             ok('all steps are done', where(), ('done', '\u2713'*7))
             # ---- what it shows, and the rest
@@ -193,6 +223,40 @@ def main():
             (nac.s/'off').write_text('the last installation was not finished. Run install again\n', newline='\n'); press('Look again'); ok('NOT FINISHED: it can be installed once more', (w.done('install'), w.done('keep')), (False, False)); w.go(w.next()); shot('15-not-whole'); has('and why', said(), 'Install Garage', 'once more', 'the last installation was not finished')
             (nac.g/'garage.conf').write_text(nac.text(nac.g/'garage.conf').replace('designs=on', 'designs=off')+'\n', newline='\n'); press('Install'); press('Yes, go on'); ok('AN INSTALL SENDS THE SETTINGS TOO', 'designs=on' in nac.text(nac.g/'garage.conf')); ok('whole again', (w.done('install'), w.page, nac.text(nac.s/'off')), (True, 'restart', 'only trial starts so far')); (nac.s/'once').unlink(); (nac.s/'good').write_text(nac.text(nac.g/'run/version')+'\n', newline='\n'); press('It is on again'); press('Keep it'); press('More')
             press('Switch off'); ok('off', (nac.s/'off').exists()); has('and said', said(), 'switched off'); press('Switch on'); ok('on again', (nac.s/'off').exists(), False)
+            # ---- who answers in the same Wi-Fi: only a NAC, and this car's one (the real questions, the stand-in answers)
+            release = nac.r/'etc/os-release'; release.write_bytes(b'BUILD_ID=NAC_SOC_SYS_44.07.33.32_0123\n'); ok('this car\'s NAC', W.ask_nac('ds-3', '192.168.1.30'), 'mine')
+            (nac.r/L.MARK).write_bytes(b'02:00:00:12:34:57\0'); ok('another NAC', W.ask_nac('ds-3', '192.168.1.30'), 'other'); (nac.r/L.MARK).write_bytes(b'02:00:00:12:34:56\0')
+            ok('a car without a backup: a NAC', W.ask_nac('newcar', '192.168.1.30'), 'nac'); release.write_bytes(b'BUILD_ID=HAOS_14\n'); ok('a Home Assistant is none', W.ask_nac('ds-3', '192.168.1.30'), ''); release.unlink(); ok('nor anything that says nothing', W.ask_nac('ds-3', '192.168.1.30'), '')
+            lines_, real_run = [], W.subprocess.run
+            W.subprocess.run = lambda line, **more: (lines_.append(line), real_run(line, **more))[1]
+            W.ask_nac('newcar', '192.168.1.30'); W.subprocess.run = real_run
+            ok('nothing of the owner\'s own goes to an unknown device: no ssh settings, no key, no agent', [lines_[0][lines_[0].index('-F') + 1] == 'none'] + [x in lines_[0] for x in ('PubkeyAuthentication=no', 'IdentityAgent=none', 'ForwardAgent=no')], [True]*4)
+            # ---- the page, with a pretended network
+            real = W.find_nac, W.networks, W.banner, W.ask_nac, W.weak
+            asked, there = [], {'192.168.1.20': '', '192.168.1.30': 'mine'}
+            W.networks = lambda: (['192.168.1.5'], ['192.168.1.5'])
+            W.banner = lambda a, seconds=1.0: (asked.append(a), a in there)[1]
+            W.ask_nac = lambda car, a: there.get(a, '')
+            w.nac = None; w.go('connect'); has('with the board, as before', said(), 'With the board', 'Same Wi-Fi', 'OPEN-MY-NAC')
+            press('Same Wi-Fi'); ok('NOTHING IS SEARCHED BEFORE THE PRESS', asked, []); has('and said', said(), 'join your Wi-Fi', 'never a public one', 'Android Auto (mod 02)', 'VPN', '(192.168.1.1 to .254)'); ok('the other way is not on the page', 'OPEN-MY-NAC' in said(), False); shot('17-wifi')
+            press('Connect'); ok('the NAC is found, the NAS is not taken', (w.nac, (nac.ws/'ds-3/address.txt').read_text().strip()), ('192.168.1.30', '192.168.1.30')); ok('only this network, only its 254 addresses', [a for a in set(asked) if not a.startswith('192.168.1.')] + (['too many'] if len(set(asked)) > 254 else []), [])
+            asked.clear(); w.nac = None; w.go('connect'); press('Connect'); ok('the address of last time comes first, and is enough', (w.nac, asked), ('192.168.1.30', ['192.168.1.30']))
+            real_sizes = W.sizes
+            W.sizes = lambda: {'10.18.108.5': 22}; W.networks = lambda: (['10.18.108.5'], ['10.18.108.5']); there = {'10.18.110.7': 'mine'}; asked.clear()
+            ok('a larger network: the rest of it is looked at too', W.find_wifi('ds-3'), [('10.18.110.7', 'mine')]); ok('... nearest first, and only that network', (asked[0].startswith('10.18.108.'), [a for a in asked if not a.startswith(('10.18.108.', '10.18.109.', '10.18.110.', '10.18.111.'))]), (True, []))
+            W.sizes = real_sizes; W.networks = lambda: (['192.168.1.5'], ['192.168.1.5'])
+            there = {'172.20.5.9': 'mine'}; w.go('connect'); w.connect(at=' 172.20.5.9 '); wait(); ok('a typed address is used', w.nac, '172.20.5.9')
+            w.nac = None; w.go('connect'); w.connect(at='8.8.8.8'); ok('... never one outside a home network', (w.nac, w.job), (None, None)); has('and said', said(), 'not an address of a home'); (nac.ws/'ds-3/address.txt').write_text('192.168.1.30\n')
+            there = {'192.168.1.30': 'other'}; w.nac = None; w.go('connect'); press('Connect'); ok('another car\'s NAC: not taken', w.nac, None); has('and said', said(), 'not the one of this car')
+            there = {}; w.go('connect'); press('Connect'); has('nobody', said(), 'Nobody found', 'guest networks'); ok('not connected', w.nac, None)
+            there = {'192.168.1.30': 'mine', '192.168.1.31': 'mine'}; (nac.ws/'ds-3/address.txt').unlink(); w.go('connect'); press('Connect'); ok('two: asked which', w.nac, None); has('asked', said(), 'Two NACs answer'); shot('18-two'); press('192.168.1.31'); ok('taken', w.nac, '192.168.1.31')
+            (nac.s/'off').unlink() if (nac.s/'off').exists() else None
+            W.weak = lambda car, a: 'The connection to the car is slow. Nothing was begun. Use the board, or bring the car closer to the router.'
+            w.go('install'); press('Install again'); ok('a weak connection: nothing is begun', (w.page, w.job), ('install', None)); has('said', said(), 'Nothing was begun'); shot('19-weak')
+            W.weak = lambda car, a: ''; press('Install again'); has('a good one: the question as always', said(), 'Shall I go on?'); press('No')
+            W.find_nac, W.networks, W.banner, W.ask_nac, W.weak = real
+            ok('the look at the connection: slow and dropped are told apart', [W.weak('ds-3', '192.168.1.30', 2) == '' for _ in [0]], [False])
+            w.go('connect'); press('With the board'); has('back to the board', said(), 'OPEN-MY-NAC'); ok('and remembered', (nac.ws/'ds-3/link.txt').read_text().strip(), 'board')
         if PART == 'd':
             ok('all steps are done', where()[0], 'done')
             press('More'); press('Go back'); press('Yes, go on'); ok('the version before', nac.text(nac.g/'run/version').split()[0], old.name)

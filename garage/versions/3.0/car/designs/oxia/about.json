@@ -1,0 +1,6 @@
+{
+    "name": "Oxia",
+    "line": "A wireframe car with the energy flowing to its wheels, as show cars had it",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

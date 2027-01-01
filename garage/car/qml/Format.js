@@ -180,9 +180,13 @@ function perText(d, name) {                       // "15.8", with a name "15.8 k
 function electric(d) { return d.km > 0 && d.ekm !== undefined ? 100 * d.ekm / d.km : undefined }
 
 // ---- hills ----
+var HILLS = true                                   // "Hills" switched off (garage.conf height=, or in the car): no line about hills anywhere. Home.qml sets it
+function showHills(on) { HILLS = !!on }
+function hillsShown() { return HILLS }
 // The height comes from the car's own navigation. A drive that ends higher than it began has put energy into the climb: mass x 9.81 x height. Only the end above the start counts, what goes up
 // and comes down again is a wash. mass: Car.js, about; 0 = not known, then there are only the metres.
 function hill(d, mass) {                          // {up, down, rise: metres, kwh, flat: kWh/100 km without the climb}, undefined unless the height is known for nearly the whole drive
+    if (!HILLS) return undefined
     if (!(d.km >= 1) || !(d.highkm >= 0.9 * d.km)) return undefined
     var h = {up: d.climb, down: d.fall, rise: d.rise}, per = per100(d)
     if (!mass) return h
@@ -202,6 +206,14 @@ var DRIVE = ["start", "secs", "moving", "km", "used", "back", "byengine", "litre
              "temp", "max", "min", "share", "barkm", "barused", "barback", "modes", "column", "cused", "cback", "cbyengine", "cml", "gauge", "cgauge",
              "nmax", "nmin", "won", "wonengine", "gensecs", "bars", "cup", "cdown", "cm", "zone"]         // behind it: "full", which full() works out too, and where the kWh are worked out: km that the car's counter vouches for, highest and lowest kW
 function numbers(text) { return text ? text.split(",").map(Number) : [] }
+// A drive whose kWh cannot be true: more than 3 times what its own minute list adds up to, and more than half a kWh above that (30 December 2026: 0.75 km
+// kept with 2.2 kWh, its list 0.2). Only where there is a list for nearly all of its time: the oldest drives have none, and a recorder that started on the way
+// (the first one after an installation) has only the end, while the car's counter has all of the ignition.
+function wrongKwh(used, list, column, secs) {
+    var wh = 0, all = numbers(list)
+    all.forEach(function(x) { wh += x })
+    return used !== undefined && wh > 0 && all.length * (column || 60) >= 0.8 * secs && used > 3 * wh / 1000 && used - wh / 1000 > 0.5
+}
 function drives(text, wantColumns) {              // newest first
     var lines = text.split("\n"), all = []
     for (var i = lines.length - 1; i >= 0; i--) {
@@ -226,6 +238,7 @@ function drives(text, wantColumns) {              // newest first
         if (w.length > 51) { d.coastm = Number(w[49]); d.idle = Number(w[50]); d.idleml = Number(w[51]) }                     // petrol and diesel since 2.7
         if (!d.from) d.used = d.back = d.byengine = undefined                                // neither its power nor its bars
         if (!d.litres && d.enginesecs > 60) d.litres = undefined                             // the engine ran, and drank nothing?
+        if (wrongKwh(d.used, w[23], Number(w[22]), d.secs)) d.broken = true                                        // the line stays as it is, the sums leave its kWh out
         all.push(d)
     }
     return all.sort(function(a, b) { return b.start - a.start })
@@ -256,12 +269,16 @@ function unknown(s) {                             // of sums: kilometres without
 }
 function sum(list) {
     var s = {drives: 0, km: 0, used: 0, back: 0, byengine: 0, litres: 0, ekm: 0, secs: 0, about: 0}, far = 0, tops = [0, 0]
+    var wrong = 0
     list.forEach(function(d) {
-        for (var k in s) s[k] += k === "drives" ? (d.drives === undefined ? 1 : d.drives) : k === "about" && d.from === "counter" ? d.km : (d[k] || 0)
-        far += covered(d)
+        for (var k in s) s[k] += k === "drives" ? (d.drives === undefined ? 1 : d.drives) : d.broken && (k === "used" || k === "back" || k === "byengine" || k === "about") ? 0
+                                  : k === "about" && d.from === "counter" ? d.km : (d[k] || 0)
+        if (d.broken) wrong++
+        else { far += covered(d); if (d.nokwh) wrong += d.nokwh }        // d: a drive, or the sums of a day
         if (!own(d) && d.full) tops = [tops[0] + d.full[0], tops[1] + d.full[1]]
     })
     s.covered = far; s.full = tops
+    if (wrong) s.nokwh = wrong                    // "1 drive without kWh"
     return s
 }
 
@@ -351,7 +368,7 @@ function halfKnown(d) {                           // a part of the energy is not
 }
 function cost(drives, prices) {                   // {"lei": 12.3}, with an entry for each currency
     var sums = {}
-    if (prices.length) drives.forEach(function(d) { if (halfKnown(d)) return; var p = priceOn(prices, dayKey(d)); addCost(sums, p, costAt(d, p)) })
+    if (prices.length) drives.forEach(function(d) { if (halfKnown(d) || d.broken) return; var p = priceOn(prices, dayKey(d)); addCost(sums, p, costAt(d, p)) })
     return sums
 }
 function monthPrice(prices, key) {                // the price of a whole month, undefined when it changed within it
@@ -360,4 +377,9 @@ function monthPrice(prices, key) {                // the price of a whole month,
 }
 function together2(a, b) { var s = {}; [a, b].forEach(function(x) { for (var k in x) s[k] = (s[k] || 0) + x[k] }); return s }
 function money(x) { return fixed(Math.max(0, x), x < 100 ? 2 : 0) }
+function litreCost(drives, prices) {              // like cost(), for the petrol or diesel alone: the page "Since refuelling"
+    var sums = {}
+    if (prices.length) drives.forEach(function(d) { if (d.litres === undefined) return; var p = priceOn(prices, dayKey(d)); addCost(sums, p, p.litre * d.litres) })
+    return sums
+}
 function costText(sums) { return Object.keys(sums).map(function(k) { return k === "£" ? k + money(sums[k]) : money(sums[k]) + " " + k }).join(" + ") }

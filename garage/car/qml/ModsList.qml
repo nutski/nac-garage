@@ -57,7 +57,7 @@ Item {
                 anchors { top: first.bottom; topMargin: 2 * u; left: parent.left; right: controls.left }
                 elide: Text.ElideRight
                 size: 24 * u
-                color: line.answer && !line.answer.ok || line.mod.tripped ? Style.ambiance.color_orange : Style.ambiance.color_info
+                color: line.answer && !line.answer.ok || line.mod.tripped || !line.last && M.clash(line.mod, tab.all) ? Style.ambiance.color_orange : Style.ambiance.color_info
                 text: line.note
             }
             Row {

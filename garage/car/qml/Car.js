@@ -36,6 +36,8 @@ function kind(conf) {
     if (!said) return car ? car.kind : "unknown"
     return said !== "unknown" && NAMES[said] && (!car || car.kind === said) ? said : "unknown"
 }
+// mass_kg= in garage.conf: the car with its driver, as its owner knows it. Anything that is not a sensible number counts for nothing
+function weight(text) { return /^\s*\d{3,4}\s*$/.test(text || "") && Number(text) >= 800 && Number(text) <= 3500 ? Number(text) : 0 }
 function of(conf) {
     var k = kind(conf), known = k !== "unknown", own = CARS[conf.car], twin = CARS[conf.like]
     var car = own ? own : twin && twin.kind === k ? {scale: twin.scale, percent: twin.percent, map: twin.map, reach: twin.reach, mass: twin.mass} : {}
@@ -59,7 +61,7 @@ function of(conf) {
         percent: known && car.percent || 0,            // kWh in 1 % of the battery, until the drives say it
         map: known && !!car.map,                       // what a fast charger can give: the map of the battery
         reach: known && car.reach || 0,                // how far it goes on each kind of road
-        mass: known && (kg(conf.mass_kg) || kg(conf.mass_coded) || car.mass) || 0,                  // what a climb costs
+        mass: known && (weight(conf.mass_kg) || kg(conf.mass_coded) || car.mass) || 0,              // what a climb costs
         massage: known && massage,
         seats: known && massage ? seats(conf) : "",      // which front seats have it: driver, passenger or both
         rear: known && !!(car.rear || (!own && k === "hybrid" && conf.rear === "on")),

@@ -1,0 +1,6 @@
+{
+    "name": "Digital 80s",
+    "line": "Glowing green segments and bar graphs, like the first digital dashboards",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

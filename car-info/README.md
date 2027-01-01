@@ -1,6 +1,6 @@
 # Help to bring Garage to other cars
 
-Garage has run in a 508 Hybrid and an e-2008. Since 2.3 you can [try it in other cars](../README.md#another-car-208-308-3008-5008-) too, but I have never seen which values their NAC really receives. One recorded drive shows it.
+Garage is confirmed in a few cars ([the table](../README.md#confirmed-by-owners)). For any other petrol, diesel, hybrid or electric car with this screen, one recorded drive shows which values its NAC really receives ([what you can expect](../docs/cars.md#another-car-208-308-3008-5008-)).
 
 **You need:** NAC Wave 4 with firmware **44.07.33.32**, root access with [open-my-nac](https://github.com/ludwig-v/open-my-nac) and its board, and a Windows laptop. Record before you install Garage, or after `garage.cmd NAME off`.
 

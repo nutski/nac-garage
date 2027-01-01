@@ -17,6 +17,7 @@ Page {
     function v(key) { return F.value(car, key) }
     function mode() { return F.word(car, 838) }        // not 481, the "hybrid drive mode": on the 508 it says Hybrid in every mode
     title: "My car"
+    function on(screen) { return !garage || garage.screenOn("mycar", screen) }        // Settings, Pages
 
     TabView {
         id: tabs
@@ -24,16 +25,16 @@ Page {
         buttonAreaVisible: false
         initialIndex: 0
         tabs: [
-            Tab { name: "Overview"; showTabButton: page.has.battery; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: Overview { owner: page; past: page.garage ? page.garage.past : null } },
-            Tab { name: "Battery"; showTabButton: page.has.battery; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: battery },
-            Tab { name: "Range"; showTabButton: page.has.battery; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: range },
-            Tab { name: "Engine"; showTabButton: page.has.engine; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: engine },
-            Tab { name: "Consumers"; showTabButton: page.has.climate; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: WhereTab { reader: page.reader } },
-            Tab { name: "Trips"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: trip }
+            Tab { name: "Overview"; showTabButton: page.has.battery && page.on("overview"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: Overview { owner: page; past: page.garage ? page.garage.past : null } },
+            Tab { name: "Battery"; showTabButton: page.has.battery && page.on("battery"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: battery },
+            Tab { name: "Range"; showTabButton: page.has.battery && page.on("range"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: range },
+            Tab { name: "Engine"; showTabButton: page.has.engine && page.on("engine"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: engine },
+            Tab { name: "Consumers"; showTabButton: page.has.climate && page.on("consumers"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: WhereTab { reader: page.reader } },
+            Tab { name: "Trips"; showTabButton: page.on("trips"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: trip }
         ]
     }
 
-    onHasChanged: if (has.known && !has.battery) tabs.switchToTab(3)       // petrol: there are no pictures of its drive, the engine comes first
+    onHasChanged: if (has.known) tabs.switchToTab(garage.firstScreen("mycar"))   // the first that is there: a petrol car has no pictures of its drive, the engine comes first
 
     Component {
         id: battery

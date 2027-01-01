@@ -236,3 +236,134 @@ function sinceLast(drives, live, now) {           // {was, plus, night}: what ca
 function sinceText(s) {                           // "+36 % since last night, when it was 46 %"
     return !s || s.plus === undefined ? "" : (s.plus > 0 ? "+" + s.plus + " % " : s.plus < 0 ? "\u2212" + -s.plus + " % " : "Nothing charged ") + (s.night ? "since last night" : "since the last drive") + ", when it was " + s.was + " %"
 }
+
+// ---- since the last charge or refuelling (the page "Since") ----
+// DATA/marks.csv (reader/since.h): kind;stop;next start;odometer km;level before;level after; then the sums of the drive that was open at the stop, as they were then
+var MARK = ["start", "km", "secs", "moving", "used", "back", "litres", "gauge", "climb", "fall", "highkm", "ekm", "enginesecs", "coastm", "idle", "idleml", "byengine"]
+var SAME = 90                                     // s: a drive that began this close to the one of a mark is that drive
+var PARKED = 900                                  // s: a rise between two drives after the first mark counts only when the car stood at least this long; less, and the engine may have done it
+function marks(text) {                            // the newest first
+    var all = []
+    ;(text || "").split("\n").forEach(function(line) {
+        var w = line.split(";"), n = w.map(Number)
+        if (w.length !== 6 + MARK.length || (w[0] !== "charge" && w[0] !== "fuel") || w[w.length - 1] === "" || n.slice(1).some(isNaN)) return
+        var m = {kind: w[0], stop: n[1], next: n[2], odo: n[3], before: n[4], after: n[5], was: {}}
+        MARK.forEach(function(k, i) { m.was[k] = n[6 + i] })
+        all.push(m)
+    })
+    return all.sort(function(a, b) { return b.stop - a.stop })
+}
+function under(live) {                            // the drive that is under way, as a kept one looks; undefined until it has moved
+    var d = live && live.drive, out = {}
+    if (!d || !d.moved || d.start === undefined) return undefined
+    ;["start", "secs", "moving", "km", "used", "back", "byengine", "litres", "ekm", "enginesecs", "starts", "soc0", "soc1", "gauge", "coastm", "idle", "idleml",
+      "climb", "fall", "highkm", "from", "sure", "barkm", "full", "ready"].forEach(function(k) { if (d[k] !== undefined) out[k] = d[k] })
+    if (out.from === undefined) out.used = out.back = out.byengine = undefined
+    return out
+}
+function less(d, was) {                           // of the drive that was open at the stop, only what came after it
+    var out = {}
+    for (var k in d) out[k] = d[k]
+    MARK.slice(1).forEach(function(k) { if (out[k] !== undefined) out[k] = Math.max(0, out[k] - was[k]) })
+    if (out.highkm !== undefined) out.highkm = Math.min(out.highkm, out.km)
+    if (out.barkm !== undefined) out.barkm = Math.max(0, out.barkm - was.km)
+    if (out.sure !== undefined) out.sure = Math.max(0, out.sure - was.km)
+    out.ready = undefined                                                     // seconds with a known power: the stop cannot be told from them
+    return out
+}
+function afterMark(all, m) {                      // the drives since: those that began after the stop, and of the one that was open at it the part after it
+    var out = []
+    all.forEach(function(d) {
+        if (m.was.start && Math.abs(d.start - m.was.start) <= SAME) out.push(less(d, m.was))
+        else if (d.start > m.stop) out.push(d)
+    })
+    return out
+}
+function noted(marks_, d, b) {                    // a charge mark stands for the stop between the drive b and the next one, d
+    return marks_.some(function(m) { return m.kind === "charge" && m.next > b.start + b.secs - SAME && m.stop < d.start + SAME })
+}
+// the last rise of 3 % or more between two drives, the newest first. marks_ and after: only one that no mark stands for, newer than after
+function rise(all, marks_, after) {
+    for (var i = 0; i + 1 < all.length; i++) {
+        var d = all[i], b = all[i + 1]
+        if (after !== undefined && d.start <= after) break
+        if (d.soc0 !== undefined && b.soc1 !== undefined && d.soc0 - b.soc1 >= 3 && (after === undefined || d.start - b.start - b.secs >= PARKED && !noted(marks_, d, b)))
+            return {list: all.slice(0, i + 1), when: d.start, after: d.soc0}
+    }
+    return undefined
+}
+// kind "charge" or "fuel"; kept: the drives of the files, the newest first. {list, when, after: % then, odo: km then}; undefined: not known from when on
+function since(kind, all_, kept, live) {
+    var now = under(live), all = (now ? [now] : []).concat(kept)
+    var m = all_.filter(function(x) { return x.kind === kind })[0]
+    var missed = m && kind === "charge" ? rise(all, all_, m.next) : undefined        // a newer one that the recorder did not note
+    if (missed) return missed
+    if (m) return {list: afterMark(all, m), when: m.next, after: m.after, odo: m.odo}
+    return kind === "charge" ? rise(all) : undefined
+}
+// The sums of those drives. split: where the battery's energy went, only of the drives whose car said its climate gauge (kWh, over km); plain: a hybrid's kWh/100 km of the drives without its engine
+function sinceSum(list, climate) {
+    var s = F.unknown(F.sum(list))
+    ;["moving", "enginesecs", "coastm", "idle", "idleml", "climb", "fall", "highkm"].forEach(function(k) { s[k] = list.reduce(function(a, d) { return a + (d[k] || 0) }, 0) })
+    s.coasts = list.some(function(d) { return d.coastm !== undefined })
+    var split = {all: 0, motor: 0, heat: 0, other: 0, km: 0}
+    list.forEach(function(d) {
+        if (d.broken) return
+        var x = F.splitDrive(d, climate)
+        if (x.motor === undefined) return
+        split.all += x.all; split.motor += x.motor; split.heat += x.heat; split.other += x.other; split.km += d.km
+    })
+    if (split.km > 0) s.split = split
+    var plain = F.sum(list.filter(function(d) { return !(d.enginesecs > 0 || d.litres > 0.005) }))
+    if (plain.covered > 1 && plain.used) s.plain = {per: 100 * F.net(plain) / plain.covered, km: plain.covered}
+    return s
+}
+// "38 of 43 km" when more than 3 % are missing by the odometer: recording was off, or drives are gone. Only for a mark: it has the odometer of then
+function missing(x, sum, live) {
+    var made = x && x.odo >= 0 && live && live.odo !== undefined ? live.odo - x.odo : 0
+    return made > 0 && sum.km < 0.97 * made && made - sum.km >= 1 ? F.fixed(sum.km) + " of " + F.unit(made, 0, "km") : ""
+}
+
+// ---- the charges (the page "Charges") ----
+// What came into the battery while the car stood: from the recorder's marks, from the rises between kept drives that no mark stands for, and from charges.csv (at the cable with the screen awake).
+// cable: F-independent, charges(text). drives: of the loaded months, the newest first. one: kWh in 1 % of the battery, or undefined. The newest first:
+// {when: the stop, from, to, pct, kwh, parked: s; secs, kw: only when charges.csv saw 90 % of it or more, else part (%), partSecs, partKw}
+function chargeList(all_, cable, drives, one) {
+    var first = Infinity, list = [], taken = []
+    all_.forEach(function(m) { if (m.kind === "charge") { first = Math.min(first, m.stop); list.push({when: m.stop, from: m.before, to: m.after, parked: m.next - m.stop, lo: m.stop, hi: m.next}) } })
+    for (var i = 0; i + 1 < drives.length; i++) {
+        var d = drives[i], b = drives[i + 1], end = b.start + b.secs
+        if ((d.start < first || d.start - end >= PARKED && !noted(all_, d, b)) && d.soc0 !== undefined && b.soc1 !== undefined && d.soc0 - b.soc1 >= 3) list.push({when: end, from: b.soc1, to: d.soc0, parked: Math.max(0, d.start - end), lo: end, hi: d.start})
+    }
+    list.forEach(function(c) {                    // one charge, one line: what charges.csv saw between the stop and the next start belongs to it
+        var got = 0, secs = 0
+        cable.forEach(function(x, i) { if (!taken[i] && x.start >= c.lo - 120 && x.start <= c.hi + 120) { taken[i] = true; got += Math.max(0, x.soc1 - x.soc0); secs += x.secs } })
+        if (got > 0 && secs > 0) { if (got >= 0.9 * (c.to - c.from)) c.secs = secs; else { c.part = got; c.partSecs = secs } }
+    })
+    cable.forEach(function(x, i) { if (!taken[i] && x.soc1 > x.soc0) list.push({when: x.start, from: x.soc0, to: x.soc1, secs: x.secs}) })       // a charge of 1 or 2 %: no mark, it counts by itself
+    list.forEach(function(c) {
+        c.pct = c.to - c.from
+        if (!one) return
+        c.kwh = c.pct * one
+        if (c.secs > 0) c.kw = c.kwh * 3600 / c.secs
+        else if (c.partSecs > 0) c.partKw = c.part * one * 3600 / c.partSecs
+    })
+    return list.sort(function(a, b) { return b.when - a.when })
+}
+function chargeSums(list) {                       // of a month or a year; kw: only over the charges whose time is known
+    var s = {n: list.length, pct: 0}, kwh = 0, known = 0, e = 0, t = 0
+    list.forEach(function(c) {
+        s.pct += c.pct
+        if (c.kwh !== undefined) { kwh += c.kwh; known++ }
+        if (c.kw !== undefined) { e += c.kwh; t += c.secs }
+    })
+    if (known && known === list.length) s.kwh = kwh
+    if (t > 0) s.kw = e * 3600 / t
+    return s
+}
+function monthOf_(when) { var c = F.clock({start: when}); return F.monthKey(c.getUTCFullYear(), c.getUTCMonth()) }
+function chargeRow(c) {                           // the words of one charge: day, levels, added, kWh, time
+    var clock_ = F.clock({start: c.when}), time = c.secs > 0 ? F.time(c.secs) + (c.kw ? " \u00b7 \u2248 " + F.fixed(c.kw, c.kw < 10 ? 1 : 0) + " kW" : "")
+                 : c.parked !== undefined ? "parked " + F.time(c.parked) + (c.partKw ? " \u00b7 \u2248 " + F.fixed(c.partKw, c.partKw < 10 ? 1 : 0) + " kW for " + c.part + " of " + c.pct + " %" : "") : F.NONE
+    return [clock_.getUTCDate() + " " + F.MONTHS[clock_.getUTCMonth()].slice(0, 3), c.from + " \u2192 " + c.to + " %", "+" + c.pct + " %", c.kwh === undefined ? "" : "\u2248 " + F.fixed(c.kwh, c.kwh < 100 ? 1 : 0) + " kWh", time]
+}

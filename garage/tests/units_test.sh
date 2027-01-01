@@ -21,7 +21,6 @@ ok "none at all" "$(ask 'units')" "1 Car, metric or UK?"
 echo "100 moves" >"$T/motion"
 ok "not while the car moves" "$(ask 'units uk') $(kept)" "1 Only while the car stands. record=off plug=20 units=metric unitsfrom=uk "
 echo "100 stands" >"$T/motion"; echo 'units=uk' >"$G/garage.conf"
-ok "not without the page Settings" "$(ask 'units metric')" "1 This part of Garage is not switched on (garage.conf)."
 sed -i '/^units=/d' "$G/garage.conf"; echo settings=on >>"$G/garage.conf"; rm "$G/data/settings.txt"; ask 'units uk' >/dev/null
 ok "the installer says nothing" "$(kept)" "units=uk unitsfrom=car "
 

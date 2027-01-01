@@ -1,0 +1,36 @@
+# name;garage.conf (lines with |);DATA/settings.txt (lines with |);shown  - car/qml/Parts.js and car/run/garage.sh have the same rule
+sport;sport=off;;off
+sport;sport=on;;on
+sport;sport=off;show.sport=on:off;on
+sport;sport=on;show.sport=off:on;off
+sport;sport=on;show.sport=off:off;on
+sport;sport=off;show.sport=off:on;off
+sport;sport=on;show.sport=nonsense;on
+sport;sport=on;show.sport=off:on:x;on
+sport;;;off
+papers;papers=on;;on
+papers;papers=on;show.papers=off:on;off
+designs;designs=off;show.designs=on:off;on
+height;height=off;;off
+height;height=off;show.height=on:off;on
+break;break=on;show.sport=off:on;on
+live;;;on
+live;hide=;;on
+live;hide=live,energy;;off
+live;hide=energy;;on
+live;hide=energy, live;;off
+live;hide=liveness;;on
+live;hide=live;show.live=on:off;on
+live;;show.live=off:on;off
+live;hide=live;show.live=off:on;off
+live;;show.live=off:off;on
+live;hide=live|car=508;show.drives=off:on;off
+drives.regular;;show.drives.regular=off:on;off
+drives.regular;hide=drives.regular;;off
+drives.regular;hide=drives;;on
+drives.regular;;show.drives=off:on;on
+health;hide=health;show.health.alerts=off:on;off
+health.alerts;;show.health.alerts=off:on;off
+massage;massage=on|hide=massage;;off
+energy;sport=on;show.energy=off:on|show.energy=on:on;off
+trip;hide=trip;show.trip=on:off;on

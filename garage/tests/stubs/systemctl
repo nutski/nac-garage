@@ -1,6 +1,7 @@
 #!/bin/sh
-# only "show": did the recovery run for this unit?
+# only "show": did the recovery run for this unit? And the number of the camera program, for how many cameras the car has
 [ "$1" = show ] || exit 0
+case "$*" in *MainPID*) echo "MainPID=$(cat "$STUB/parkaid" 2>/dev/null || echo 0)"; exit 0 ;; esac
 [ ! -e "$STUB/at_show" ] || { mv "$STUB/at_show" "$STUB/at_show.done"; sh "$STUB/at_show.done" >/dev/null 2>&1; }      # something else happens at this moment
 for w in "$@"; do u=$w; done
 u=${u#recovery@}; u=${u%:3.service}

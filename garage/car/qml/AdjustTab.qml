@@ -10,22 +10,24 @@ Item {
     id: tab
     property var page_: null                      // Mods.qml
     readonly property real u: height / 533
-    readonly property var mods: page_ && page_.garage ? page_.garage.mods.filter(function(m) { return M.offered(m.id, m.set).length || M.others(m).length }) : []
+    readonly property var mods: page_ && page_.garage ? page_.garage.mods.filter(function(m) { return M.offered(m.id, m.set, tab.about(m)).length || M.others(m).length }) : []
+    function about(m) { return M.context(m, page_ && page_.garage ? page_.garage.mods : [], page_ && page_.garage ? page_.garage.conf.screen : "") }
     readonly property var order: {
         var ids = mods.map(function(m) { return m.id }), first = ["06", "05", "03", "10", "08", "28"].filter(function(id) { return ids.indexOf(id) >= 0 })
         return first.concat(ids.filter(function(id) { return first.indexOf(id) < 0 }))
     }
-    readonly property var rows: mod ? M.offered(mod.id, mod.set) : []
+    readonly property var ctx: mod ? about(mod) : ({})
+    readonly property var rows: mod ? M.offered(mod.id, mod.set, ctx) : []
     readonly property var others: mod ? M.others(mod) : []
     property int at: 0
     readonly property string id_: order[at] || ""
     readonly property var mod: id_ ? mods.filter(function(m) { return m.id === tab.id_ })[0] : null
-    readonly property var before: mod ? M.values(mod.id, mod.set || {}) : ({})
+    readonly property var before: mod ? M.values(mod.id, mod.set || {}, ctx) : ({})
     property var now: ({})
     property bool busy: false
     property string said
     property bool good: true
-    readonly property string words: mod && now.of === mod.id ? M.changes(mod.id, now, before, mod.set || {}) : ""
+    readonly property string words: mod && now.of === mod.id ? M.changes(mod.id, now, before, mod.set || {}, ctx) : ""
     onBeforeChanged: reset()
     Component.onCompleted: reset()
     function reset() { var n = {of: id_}; for (var k in before) n[k] = before[k]; now = n }
@@ -82,7 +84,7 @@ Item {
         maximumLineCount: frame.visible ? 1 : 11
         wrapMode: Text.WordWrap
         color: Style.ambiance.color_info
-        text: frame.visible ? "In the frame: what the cluster shows" : tab.mod ? M.text(tab.mod) : ""
+        text: frame.visible ? "In the frame: what the cluster shows" : tab.mod ? M.explain(tab.mod, tab.ctx) : ""
     }
 
     // right: the values
@@ -99,7 +101,7 @@ Item {
             readonly property var other: tab.others[index - tab.rows.length] || null
             readonly property var value: tab.now[p.key]
             width: list.width; height: list.height / 3
-            Text1 { y: 6 * u; size: 28 * u; color: Style.ambiance.color_info; text: line.other ? line.other[0] + "   \u00b7   laptop only" : line.p.name }
+            Text1 { y: 6 * u; size: 28 * u; color: Style.ambiance.color_info; text: line.other ? line.other[0] + "   \u00b7   laptop only" : M.label(line.p, tab.ctx) }
             Text1 { visible: !!line.other; y: 48 * u; width: parent.width; elide: Text.ElideRight; size: 34 * u; text: line.other ? (line.other[1] === "" ? "--" : line.other[1]) : "" }
             Loader { y: 34 * u; width: parent.width; height: parent.height - y; sourceComponent: line.other || !line.p.key ? null : line.p.names ? words : slider }
             Component {
@@ -120,6 +122,7 @@ Item {
                     Choice {
                         anchors.right: parent.right
                         u: tab.u
+                        wide: (line.p.word ? 160 : 120) * tab.u
                         enabled: !tab.busy
                         names: line.p.names || []
                         chosen: line.p.values ? line.p.values.indexOf(line.value) : -1
@@ -144,8 +147,8 @@ Item {
         LabelButton { width: label.implicitWidth + 40 * u; height: 64 * u; text: "Back to before"; enabled: !!tab.mod && tab.mod.older === 1; onClicked: tab.send("before " + tab.id_) }
         LabelButton {
             width: label.implicitWidth + 40 * u; height: 64 * u; text: "Standard"
-            enabled: tab.rows.length > 0 && !M.same(M.standard(tab.id_, tab.mod.set || {}), tab.now)
-            onClicked: { var s = M.standard(tab.id_, tab.mod.set || {}); for (var k in s) tab.change(k, s[k]) }
+            enabled: tab.rows.length > 0 && !M.same(M.standard(tab.id_, tab.mod.set || {}, tab.ctx), tab.now)
+            onClicked: { var s = M.standard(tab.id_, tab.mod.set || {}, tab.ctx); for (var k in s) tab.change(k, s[k]) }
         }
     }
     Text1 { visible: tab.busy; x: 580 * u; y: 434 * u; size: 34 * u; color: Style.ambiance.color_info; text: "One moment" }

@@ -37,7 +37,7 @@ answer() {                                      # 1|0 TEXT: for the page; ends t
     exit $((1-$1))
 }
 refuse() { answer 0 "$1"; }
-part() { tr -d '\r' <"$G/garage.conf" 2>/dev/null | grep -qxF "$1=on" || refuse "This part of Garage is not switched on (garage.conf)."; }
+part() { sh "$G/run/garage.sh" shown "$1" || refuse "This part of Garage is not switched on (Settings, Pages)."; }
 
 stands() {                                      # 0 stands, 1 moves, 2 nobody knows. The reader says it once a second while a page is open
     read -r up rest <"$PROC/uptime"; up=${up%%.*} at= how=
@@ -58,7 +58,7 @@ even() { [ $(($1%2)) = 0 ]; }
 
 # ---- Garage's own files ----
 price() {                                       # one line a day; drives before it keep the older line
-    part settings; [ $# = 4 ] || refuse "Not a price."
+    [ $# = 4 ] || refuse "Not a price."
     for x in "$1" "$2"; do
         case $x in ''|.*|*.|*.*.*|*[!0-9.]*|???????*) refuse "Not a price." ;; esac
         [ "${x%%.*}" -le 99 ] || refuse "Not a price."
@@ -84,7 +84,6 @@ setting() {                                     # KEY VALUE ...: these lines of 
     put "$D/settings.txt" "$new" || refuse "It could not be saved (no room?)."
 }
 plug() {                                        # below how many % the car asks for its cable when it is switched off
-    part settings
     case $1 in off) ;; *) number "$1" 5 80 || refuse "Not a limit." ;; esac
     stands; [ $? != 1 ] || refuse "Only while the car stands."
     setting plug "$1"
@@ -116,13 +115,27 @@ measure() {                                     # -> DATA/measure.txt: uk or met
     true >"$T/measured"                         # for the guard: known since this start
 }
 record() {
-    part settings
     case $1 in on|off) ;; *) refuse "On or off?" ;; esac
     stands; [ $? != 1 ] || refuse "Only while the car stands."
     if [ "$1" = on ] && grep -q '^record=off' "$D/settings.txt" 2>/dev/null; then setting record on from "$(date +%s)"       # from: for the pages. What was driven before that, nobody knows
     else setting record "$1"; fi
     say "record drives: $1"
     answer 1 "$([ "$1" = on ] && echo 'Drives are recorded from now on.' || echo 'Drives are not recorded any more.')"
+}
+SHOWS="mycar live drives health papers designs massage sport break energy trip height
+mycar.overview mycar.battery mycar.range mycar.engine mycar.consumers mycar.trips live.consumption live.charging live.power
+drives.now drives.drive drives.since drives.charges drives.last drives.regular drives.history health.battery health.alerts health.service"
+visible() {                                     # show NAME on|off: what the owner wants to see (car/qml/Parts.js has the names and the rule)
+    [ $# = 2 ] || refuse "Not understood."
+    case " $(echo $SHOWS) " in *" $1 "*) ;; *) refuse "Which part?" ;; esac
+    case $2 in on|off) ;; *) refuse "On or off?" ;; esac
+    stands; [ $? != 1 ] || refuse "Only while the car stands."
+    w=$(sh "$G/run/garage.sh" word "$1")
+    case $w in on|off) ;; *) refuse "Garage does not know what is set. Nothing was changed." ;; esac
+    setting "show.$1" "$2:$w"
+    say "show $1: $2"
+    case $1:$2 in height:*|designs:on) answer 1 "Saved. It counts after a restart of the screen." ;; papers:off) answer 1 "Hidden. Its reminders are silent while it is hidden." ;; esac
+    answer 1 "$([ "$2" = on ] && echo 'It is shown.' || echo 'It is hidden.')"
 }
 best() {
     part sport; [ "$1" = clear ] || refuse "What should be done with the best times?"
@@ -334,11 +347,22 @@ kept() {                                        # NN FILE -> these settings; fai
 UNUSABLE="The older settings can't be used any more. Standard brings the mod's own values."
 show() { sh "$G/run/garage.sh" mods >"$T/mods.new" 2>/dev/null && mv "$T/mods.new" "$T/mods.json"; }
 at_once() { [ "$1" = 01 ] && { grep -v "^01 " "$T/mods.start"; echo "01 $2"; } >"$T/mods.start.new" 2>/dev/null && mv "$T/mods.start.new" "$T/mods.start"; }
+one_camera() {                                  # NN: only one mod may draw the camera. The page does not decide this: the car's own folders do
+    case $1 in 08|28) ;; *) return 0 ;; esac
+    for other in 08 28; do
+        [ "$other" != "$1" ] || continue
+        folder "$other"
+        [ ! -f "$d/feature-apply.sh" ] || [ -e "$d/DISABLED" ] || { case $other in 08) name="Rear camera" ;; *) name="Front and rear camera" ;; esac
+            folder "$1"; refuse "First switch off “${name}”: only one mod can draw the camera. Nothing was changed."; }
+    done
+    folder "$1"
+}
 mod() {                                         # NN on|off
     part switches; case $2 in on|off) ;; *) refuse "On or off?" ;; esac
     installed "$1"; for_good; parked
     was=$(state)
     [ "$was" != "$2" ] || { show; answer 1 "It is $2 already."; }
+    [ "$2" != on ] || { one_camera "$1"; key_clash "$1" "$(tr -d '\r' 2>/dev/null <"$d/config")"; }
     seen "$1"; begin "$1" "mod $1 $was"
     mark "$2" || { finished; refuse "The mark could not be written. Nothing was changed."; }
     apply "$1"; code=$?
@@ -379,6 +403,10 @@ valid() {                                       # NN KEY VALUE -> how: cut: the 
         "06 theme") how=PICTURE; number "$3" 0 2 ;;
         "06 density") how=PICTURE; number "$3" 100 200 ;;
         "06 inset_bottom") how=PICTURE; number "$3" 0 100 ;;
+        "08 MENU") how=new; case $3 in left|bottom) ;; *) false ;; esac ;;
+        "08 VIEW") how=new; case $3 in wide|stretched) ;; *) false ;; esac ;;
+        "08 CONTRAST") how=new; number "$3" 0 100 ;;
+        "10 CAR_KEY") how=new; number "$3" 0 1 ;;
         "08 zoom") how=WORDS; number "$3" 100 150 ;;
         "08 zoomy"|"08 rcas") how=WORDS; number "$3" 0 100 ;;
         "28 fullscreen") how=WORDS; case $3 in 0|2) ;; *) false ;; esac ;;
@@ -439,6 +467,15 @@ new_config() {                                  # NN TEXT: written and applied; 
     remember "$1" "config $1" "$again" || unfinished "$1"
     finished; show; say "mod $1: settings changed"
 }
+key_clash() {                                   # NN TEXT: the "Car" key held (mod 10) and pressed twice (mod 28) are never both on
+    case $1 in 10) other=28 want='^CAR_KEY=1$' theirs='double_click_camera=1' ;; 28) other=10 want='double_click_camera=1' theirs='^CAR_KEY=1$' ;; *) return 0 ;; esac
+    printf '%s\n' "$2" | grep -q "$want" || return 0
+    folder "$other"; if [ -f "$d/feature-apply.sh" ] && [ ! -e "$d/DISABLED" ] && tr -d '\r' <"$d/config" 2>/dev/null | grep -q "$theirs"; then
+        folder "$1"; [ "$1" = 10 ] && refuse "Mod 28 has the Car key (pressed twice). Leave this Off, or switch 28 off first. Nothing was changed."
+        refuse "The Car key held is taken by “Navi key and music”. Switch off “Car key held: camera” first. Nothing was changed."
+    fi
+    folder "$1"
+}
 when() { case $1 in 05) echo "The pictures a second count at once, the rest after the next restart of the NAC." ;; 06) echo "Counts after the next restart of the NAC, with the phone unplugged." ;; *) echo "Counts after the next restart of the NAC." ;; esac; }
 adjust() {                                      # NN KEY=VALUE ...: all of them or none
     part adjust; installed "$1"; for_good; parked
@@ -458,14 +495,17 @@ adjust() {                                      # NN KEY=VALUE ...: all of them 
         [ -n "$text" ] || refuse "$UNREADABLE"
         [ $how = PICTURE ] || restart=1         # that line is read by the phone when it is plugged in
     done
+    key_clash "$n" "$text"
     new_config "$n" "$text"; [ -n "$restart" ] || answer 1 "Counts when the phone is plugged in the next time."
+    [ "$n $*" != "10 CAR_KEY=0" ] || answer 1 "Counts at once."
     answer 1 "$(when "$n")"
 }
 before() {                                      # NN: the settings from before the last change
     part adjust; installed "$1"; for_good; parked
     [ -s "$S/before/$1.config" ] || refuse "There are no older settings."
     text=$(kept "$1" "$S/before/$1.config") || refuse "$UNUSABLE"
-    new_config "$1" "$(printf '%s' "$text" | tr -d '\r')"; answer 1 "The settings from before are back. $(when "$1")"
+    text=$(printf '%s' "$text" | tr -d '\r'); key_clash "$1" "$text"
+    new_config "$1" "$text"; answer 1 "The settings from before are back. $(when "$1")"
 }
 
 # ---- after the restart: keep it? ----
@@ -545,6 +585,7 @@ case $1 in
         set -- $words
         case $what in
             price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage|config) $what "$@" ;;
+            show) visible "$@" ;;
             keep) rm -f "$S/asking" "$T/ask"; flush "$S"; say "change kept"; answer 1 "Kept." ;;
             told) rm -f "$S/news"; flush "$S"; answer 1 "Told." ;;          # the start page has shown what is in it
             *) refuse "Not understood." ;;

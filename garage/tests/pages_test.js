@@ -63,6 +63,74 @@ fs.readFileSync(path.join(__dirname, "powertrain.csv"), "utf8").split(/\r?\n/).f
 })
 const has = conf => { const h = Car.of(conf); return Object.keys(h).filter(k => h[k] === true).join(" ") }
 ok("the 508", [has({car: "508"}), Car.of({car: "508"}).name, Car.of({car: "508"}).carline], ["known engine battery both massage", "508 Hybrid", 30])
+// ---- what the owner wants to see (Settings, page "Pages"): car/qml/Parts.js
+const P = load("Parts.js"), qmlOf = name => fs.readFileSync(path.join(qml, name), "utf8")
+const confOf = text => Object.fromEntries(text.split("\n").map(l => l.trim().split("=")).filter(w => w.length === 2 && w[0][0] !== "#"))
+// the same cases as for run/garage.sh (script_test.sh, part 4)
+for (const line of fs.readFileSync(path.join(__dirname, "shown.csv"), "utf8").split("\n").filter(l => l && l[0] !== "#")) {
+    const [name, conf, kept, want] = line.split(";")
+    ok("shown.csv: " + name + ", " + conf + ", " + kept, P.on(name, confOf(conf.replace(/\|/g, "\n")), P.saved(kept.replace(/\|/g, "\n"))) ? "on" : "off", want.trim())
+}
+ok("helper.sh knows the same names", qmlOf("../run/helper.sh").match(/SHOWS="([^"]+)"/)[1].split(/\s+/).sort(),
+    [].concat(...P.APPS.map(a => [a.id].concat((a.screens || []).map(s => a.id + "." + s[0])))).sort())
+// the tabs of each page are the screens of Parts.js, in that order, and each one asks for its own
+const PAGES = {mycar: "MyCar", live: "Live", drives: "Drives", health: "Health"}
+const tabsOf = id => [...qmlOf(PAGES[id] + ".qml").matchAll(/Tab \{ name: "([^"]+)"; showTabButton: ([^;]+);/g)].map(m => ({name: m[1], cond: m[2]}))
+for (const id in PAGES) {
+    ok(PAGES[id] + ".qml: its tabs are the screens", tabsOf(id).map(x => x.name), P.app(id).screens.map(s => s[1]))
+    ok(PAGES[id] + ".qml: each asks for its own", tabsOf(id).map(x => (x.cond.match(/page\.on\("(\w+)"\)/) || [])[1]), P.app(id).screens.map(s => s[0]))
+}
+const CARS = {"the 508": {car: "508"}, "the e-2008": {car: "e2008"}, "the PSE": {car: "508-pse"}, "a diesel": {car: "3008", powertrain: "diesel"}, "a petrol car": {car: "3008", powertrain: "petrol"}, "unknown": {powertrain: "unknown"}}
+for (const [who, conf] of Object.entries(CARS)) {
+    const has = Car.of(conf)
+    // what the pages show (the tab's own condition, with Parts.js) is what Parts.js says; nothing chosen by the owner
+    for (const id in PAGES) {
+        if (id !== "health" && !has.known) continue
+        const is = tabsOf(id).map((x, i) => !!new Function("page", "return " + x.cond)({has, on: s => P.screen(id, s, has, conf, {}), reader: {live: {nm: 1}}}) ? P.app(id).screens[i][0] : null).filter(x => x)
+        ok(who + ": " + id + " shows what the list says", is, P.screens(id, has, conf, {}))
+    }
+}
+// the start page, with every app switched off: only Mods, About and Settings stay. The words of each tile's "visible:" as Home.qml has them
+const home = qmlOf("Home.qml"), tiles = home.slice(home.indexOf("        Grid {"), home.indexOf("        Text1 {                                   // the safe way"))
+const tileList = tiles.split("Tile {").slice(1).map(x => ({text: x.match(/text: "([^"]+)"/)[1], visible: (x.match(/visible: ([^;\n]+)/) || [])[1] || "true"}))
+const shownTiles = (conf, kept) => {
+    const has = Car.of(conf), garage = {has, conf, shows: n => P.on(n, conf, kept), part: n => P.OWN.indexOf(n) >= 0 ? P.on(n, conf, kept) : conf[n] === "on"}
+    return tileList.filter(t => new Function("garage", "return " + t.visible)(garage)).map(t => t.text)
+}
+const everything = P.APPS.map(a => a.id).join(",")
+for (const [who, conf] of Object.entries(CARS)) {
+    const none = Object.assign({}, conf, {hide: everything, sport: "off", papers: "off", designs: "off", break: "off"})
+    ok(who + ": everything off leaves three", shownTiles(none, {}), ["Mods", "About", "Settings"])
+}
+ok("the 508, nothing chosen", shownTiles({car: "508", sport: "off", papers: "on", designs: "off", break: "off"}, {}), ["My car", "Live", "Drives", "12 V & alerts", "Papers", "Mods", "Massage", "Massage", "About", "Settings", "Trip computer"])
+ok("the e-2008: no massage, the energy screen is there", shownTiles({car: "e2008", sport: "on", papers: "off"}, {}), ["My car", "Live", "Drives", "12 V & alerts", "Mods", "About", "Settings", "Sport", "Energy"])
+ok("massage switched off in the car brings the car's own screen back", shownTiles({car: "508", sport: "off", papers: "off"}, P.saved("show.massage=off:on")).filter(x => /Energy|Massage/.test(x)), ["Energy"])
+// the lines of the page "Pages"
+const names = (conf, app) => P.rows(app, Car.of(conf), conf, {}).map(r => r.name)
+ok("Pages for the e-2008", names({car: "e2008"}), ["My car", "Live", "Drives", "12 V & alerts", "Papers", "Designs", "Sport", "Break", "Energy", "Hills"])
+ok("Pages for the 508: the massage tiles take the room of Energy, so there is no switch for it", names({car: "508"}), ["My car", "Live", "Drives", "12 V & alerts", "Papers", "Designs", "Massage", "Sport", "Break", "Trip computer", "Hills"])
+ok("... with Sport too, none for the trip computer", names({car: "508", sport: "on"}), ["My car", "Live", "Drives", "12 V & alerts", "Papers", "Designs", "Massage", "Sport", "Break", "Hills"])
+ok("... massage off brings both", names({car: "508", sport: "on", hide: "massage"}).filter(n => /Energy|Trip/.test(n)), ["Energy", "Trip computer"])
+// Power only where the car has said its engine's torque (the 508 Hybrid never does)
+const quiet = Object.assign(Car.of({car: "508"}), {torque: false}), loud = Object.assign(Car.of({car: "508"}), {torque: true})
+ok("no torque heard: no Power in Pages", [P.rows("live", quiet, {car: "508"}, {}).map(r => r.name), P.rows("live", loud, {car: "508"}, {}).map(r => r.name)], [["Consumption", "Charging"], ["Consumption", "Charging", "Power"]])
+ok("... and it is never the last screen that stays", P.screens("live", quiet, {car: "508", hide: "live.consumption,live.charging"}, {}), ["consumption", "charging"])
+ok("Pages for a petrol car", names({car: "3008", powertrain: "petrol"}), ["My car", "Live", "Drives", "12 V & alerts", "Papers", "Designs", "Sport", "Break", "Trip computer", "Hills"])
+ok("Drives of a petrol car", names({car: "3008", powertrain: "petrol"}, "drives"), ["This drive", "Since", "Last drives", "Regular", "History"])
+ok("My car of a petrol car: engine and trips", names({car: "3008", powertrain: "petrol"}, "mycar"), ["Engine", "Trips"])
+ok("an app without screens has no arrow", P.rows("", Car.of({car: "508"}), {car: "508"}, {}).filter(r => r.more).map(r => r.name), ["My car", "Live", "Drives", "12 V & alerts"])
+// the first screen that is there, by the tab's number
+const at = (id, conf, kept) => P.first(id, Car.of(conf), conf, P.saved(kept || ""))
+ok("the first screen: as before", [at("mycar", {car: "508"}), at("mycar", {car: "3008", powertrain: "petrol"}), at("drives", {car: "e2008"}), at("drives", {car: "3008", powertrain: "petrol"}), at("live", {car: "508"}), at("health", {car: "508"})], [0, 3, 0, 1, 0, 0])
+ok("... when the first is switched off", [at("drives", {car: "e2008"}, "show.drives.now=off:on"), at("mycar", {car: "508"}, "show.mycar.overview=off:on\nshow.mycar.battery=off:on"), at("live", {car: "508"}, "show.live.consumption=off:on"), at("health", {car: "508"}, "show.health.battery=off:on")], [1, 2, 1, 1])
+ok("... all switched off: nothing is empty", P.screens("health", Car.of({car: "508"}), {hide: "health.battery,health.alerts,health.service"}, {}), ["battery", "alerts", "service"])
+// "Hills" off: nothing says a word about them
+const hilly = {km: 10, highkm: 10, climb: 200, fall: 50, rise: 150, used: 2, back: 0.2, byengine: 0, from: "counter", sure: 10}
+F.showHills(false); ok("Hills off: no hill", F.hill(hilly, 1500) === undefined && !F.hillsShown(), true); F.showHills(true); ok("... and on again", F.hill(hilly, 1500) !== undefined && F.hillsShown(), true)
+// which of the screens of "Drives" a car has: "Since" for every known one, "Charges" only with a battery
+const drivesQml = qmlOf("Drives.qml"), shows = name => new Function("page", "return " + drivesQml.match(new RegExp('Tab \\{ name: "' + name + '"; showTabButton: ([^;]+);'))[1])
+ok("Drives: Since and Charges for each kind of car", [{car: "508"}, {car: "e2008"}, {car: "3008", powertrain: "petrol"}, {car: "3008", powertrain: "diesel"}, {powertrain: "unknown"}].map(c => ["Since", "Charges"].map(n => !!shows(n)({has: Car.of(c), on: () => true}))),
+    [[true, true], [true, true], [true, false], [true, false], [false, false]])
 ok("the e-2008", [has({car: "e2008"}), Car.of({car: "e2008"}).name, Car.of({car: "e2008"}).carline], ["known battery climate map", "e-2008", 25])
 ok("a petrol car", [has({powertrain: "petrol"}), Car.of({powertrain: "petrol"}).name], ["known engine fuelOnly stopStart", "Petrol"])
 ok("a diesel", [has({car: "3008", powertrain: "diesel"}), Car.of({car: "3008", powertrain: "diesel"}).fuel, Car.of({powertrain: "petrol"}).fuel], ["known engine fuelOnly stopStart", "Diesel", "Petrol"])
@@ -75,11 +143,11 @@ ok("massage seats: the owner's word, then the coding, then the list", [["508", "
     [true, false, true, false, true, true, true, false, true, false, true, false, false, false, true, true])
 ok("which massage tiles: by the coding; also with the owner's on; not known: both", [["auto", "on", "driver"], ["auto", "on", "passenger"], ["auto", "on", "both"], ["auto", "on", ""], ["auto", "on", undefined], ["auto", "on", "x"], ["on", "on", "driver"], ["on", "", ""], ["on", "off", "driver"], ["auto", "off", "driver"], ["off", "on", "driver"]].map(x => {
     const c = {car: "508-pse", massage: x[0], massage_coded: x[1]}; if (x[2] !== undefined) c.massage_seats = x[2]; return Car.of(c).seats }), ["driver", "passenger", "both", "both", "both", "both", "driver", "both", "both", "", ""])
-const home = fs.readFileSync(path.join(qml, "Home.qml"), "utf8")
-ok("the massage tiles go by it", [["driver", "seat_left"], ["passenger", "seat_right"]].map(x => { const line = home.split("\n").find(l => l.indexOf('"' + x[1] + '"') > 0), when = /visible: ([^;]+);/.exec(line)[1]
-    return ["driver", "passenger", "both", ""].map(s => !!eval("(garage => " + when + ")")({has: {massage: s !== "", seats: s}})) }), [[true, false, true, false], [false, true, true, false]])
+const homeText = fs.readFileSync(path.join(qml, "Home.qml"), "utf8")
+ok("the massage tiles go by it", [["driver", "seat_left"], ["passenger", "seat_right"]].map(x => { const line = homeText.split("\n").find(l => l.indexOf('"' + x[1] + '"') > 0), when = /visible: ([^;]+);/.exec(line)[1]
+    return ["driver", "passenger", "both", ""].map(s => !!eval("(garage => " + when + ")")({has: {massage: s !== "", seats: s}, shows: () => true})) }), [[true, false, true, false], [false, true, true, false]])
 const tap = (answers, taps) => {
-    const said = [], fn = home.slice(home.indexOf("function massage(seat)"), home.indexOf("function open(page)")).replace("function massage(seat)", "box.massage = function(seat)")
+    const said = [], fn = homeText.slice(homeText.indexOf("function massage(seat)"), homeText.indexOf("function open(page)")).replace("function massage(seat)", "box.massage = function(seat)")
     const box = {opening: "", unopened: "", massageAt: 0, said: said, nac: {item: {amplify: () => said.push("amplify")}},
         reader: {ask: (words, secs, done) => { said.push(words); answers.forEach(a => done(a[0], a[1])) }, write: (file, text, done) => { said.push(text.replace(/ .*/, "")); done() }}}
     new Function("box", "with (box) {" + fn + "}")(box)
@@ -94,6 +162,10 @@ ok("late, then not: the older way only once", tap([[false, "No answer yet."], [f
 ok("another hybrid: no massage, no pictures of this car", [has({powertrain: "hybrid"}), Car.of({powertrain: "hybrid"}).carline], ["known engine battery both", 0])
 // the 508 PSE: a car of its own, with a second motor at the back and nothing measured in it
 const pse = Car.of({car: "508-pse", powertrain: "hybrid", massage: "on"}), other = Car.of({car: "3008", powertrain: "hybrid", rear: "on"})
+ok("own weight: it comes first, 800 to 3500 kg, anything else counts for nothing", [{car: "508"}, {car: "508", mass_kg: "1780"}, {car: "508", mass_kg: " 1780 "}, {car: "508", mass_kg: ""}, {car: "508", mass_kg: "799"}, {car: "508", mass_kg: "3501"},
+    {car: "508", mass_kg: "1.7e3"}, {car: "508", mass_kg: "abc"}, {powertrain: "petrol", mass_kg: "1500"}, {powertrain: "petrol"}, {car: "ds7", powertrain: "hybrid", like: "508", mass_kg: "2000"},
+    {car: "ds7", powertrain: "hybrid", like: "508"}, {mass_kg: "1500"}].map(c => Car.of(c).mass), [1850, 1780, 1780, 1850, 1850, 1850, 1850, 1850, 1500, 0, 2000, 1850, 0])
+ok("... the installer's own numbers are these", vm.runInNewContext("(" + /^MASS = (\{[^}]*\})/m.exec(fs.readFileSync(path.join(__dirname, "..", "tools", "window.py"), "utf8"))[1].replace(/'/g, '"') + ")"), {508: Car.of({car: "508"}).mass, "508-pse": Car.of({car: "508-pse"}).mass, e2008: Car.of({car: "e2008"}).mass})
 ok("the PSE", [pse.name, pse.rear, pse.massage, pse.carline, pse.byNumber, pse.scale, pse.mass, pse.percent], ["508 PSE", true, true, 35, true, null, 1940, 0])
 ok("the NAC's own coding says the pictures", [["508-pse", "36"], ["508", "29"], ["508", ""], ["508", "0"], ["508", "37"], ["508", "x"]].map(x => Car.of({car: x[0], carline: x[1]}).carline).concat(Car.of({car: "3008", powertrain: "hybrid", carline: "27"}).carline, Car.of({car: "3008", carline: "27"}).carline), [36, 29, 30, 30, 30, 30, 27, 0])
 ok("the pictures by number only for the PSE", [Car.of({car: "508"}).byNumber, Car.of({car: "e2008"}).byNumber, Car.of({car: "3008", powertrain: "hybrid"}).byNumber], [false, false, false])
@@ -271,7 +343,7 @@ ok("twelve mods have a name", Object.keys(M.INFO).length, 12)
 ok("counts", [M.installed(all), M.running(all)], [5, 5])
 ok("nothing to say about a mod that runs", M.note(all[0], "508", all), "")
 ok("not installed", M.note(all[1], "508", all), "Not installed. Needs the laptop")
-ok("the 508 has no camera mod", M.note(all[7], "508", all), "Not for this car"); ok("the e-2008 could", M.note(all[7], "e2008", all), "Not installed. Needs the laptop")
+ok("08 is for both kinds of camera since nac_unchained 2.2", [M.note(all[7], "508", all), M.note(all[7], "e2008", all)], ["Not installed. Needs the laptop", "Not installed. Needs the laptop"])
 ok("28 is the other way round: for the 508, not for the e-2008", [M.note(all[10], "508", all), M.note(all[10], "e2008", all), M.note(all[10], undefined, all)], ["Not installed. Needs the laptop", "Not for this car", "Not installed. Needs the laptop"])
 const with29 = (three, live) => [mod("03", three, live), mod("29", "on", "on")]
 ok("29 without 03, or with the bands left where they are", [M.note(mod("29", "on", "on"), "508", [mod("29", "on", "on")]), M.note(mod("29", "on", "on"), "508", with29("none", "none")), M.note(mod("29", "on", "on"), "508", [Object.assign(mod("03", "on", "on"), {set: {SIDEBARS: "0"}}), mod("29", "on", "on")]), M.note(mod("29", "on", "on"), "508", [Object.assign(mod("03", "on", "on"), {set: {SIDEBARS: "1"}}), mod("29", "on", "on")])],
@@ -286,8 +358,16 @@ ok("its own guard switched it off", M.note(mod("06", "on", "on", {tripped: 1}), 
 const off28 = mod("28", "on", "off", {tripped: 1, why: "2 crashes in one run"})
 ok("28 says why, and how it gets a new try", [M.note(off28, "508", all), M.warning(off28)], ["Switched itself off: 2 crashes in one run", "It switched itself off: 2 crashes in one run. Switched off and on again it gets a new try."])
 ok("the others as before", [M.warning(mod("09", "on", "on", {tripped: 1})), M.warning(mod("09", "on"))], ["It stepped aside by itself: something did not work. More about it on the laptop.", ""])
-ok("the 508 diesel: none either", [M.note(all[7], "508-diesel", all), M.note(all[10], "508-diesel", all)], ["Not for this car", "Not for this car"])
-ok("the PSE: 28 as on the 508, never 08", [M.note(all[7], "508-pse", all), M.note(all[10], "508-pse", all)], ["Not for this car", "Not installed. Needs the laptop"])
+ok("the 508 diesel and the PSE: 08, not 28", ["508-diesel", "508-pse"].map(c => [M.note(all[7], c, all), M.note(all[10], c, all)]), [["Not installed. Needs the laptop", "Not for this car"], ["Not installed. Needs the laptop", "Not for this car"]])
+// only one mod may draw the camera
+const cams = (a, b, c) => [mod("08", ...a), mod("28", ...b)]
+const note = (i, list, car) => [M.note(list[i], car || "3008", list), M.clash(list[i], list)]
+ok("08 there, 28 not: said on 28, nothing on 08", [note(1, cams(["on"], ["none"], ["none"])), note(0, cams(["on"], ["none"], ["none"]))], [["Not together with \u201cRear camera\u201d", ""], ["", ""]])
+ok("also when 08 is only switched off", note(1, cams(["off"], ["none"], ["none"])), ["Not together with \u201cRear camera\u201d", ""])
+ok("28 there: 08 is not", note(0, cams(["none"], ["on"], ["none"])), ["Not together with \u201cFront and rear camera\u201d", ""])
+ok("both by hand, both on: in orange on each", [note(0, cams(["on"], ["on"], ["none"])), note(1, cams(["on"], ["on"], ["none"]))], [["Two camera mods are on this car: only one can draw the camera", "Two camera mods are on this car: only one can draw the camera"], ["Two camera mods are on this car: only one can draw the camera", "Two camera mods are on this car: only one can draw the camera"]])
+ok("both there, one off: that one cannot be switched on first", [note(1, cams(["on"], ["off"], ["none"]))[1], note(0, cams(["on"], ["off"], ["none"]))[1]], ["First switch off \u201cRear camera\u201d", "Two camera mods are on this car: only one can draw the camera"])
+ok("other mods have no rival", [M.clash(all[0], all), M.rival("05", all), M.rival("08", [mod("08", "on")])], ["", null, null])
 ok("only with the laptop", ["01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11", "28", "29"].filter(M.switchable), ["01", "03", "05", "06", "08", "09", "10", "28", "29"])
 ok("the question", M.asked("mod 05 on\nconfig 06\n\n"), ["\u201cSmoother screen and touch\u201d is off.", "\u201cPhone map in the cluster\u201d has new settings."])
 ok("the question: rubbish", M.asked("mod 99 on\nhello\n"), [])
@@ -369,6 +449,34 @@ ok("05: standard of the old version does not ask for what it has not", Object.ke
 ok("10: four switches", [M.changes("10", M.standard("10", set10), M.values("10", set10), set10), M.others({id: "10", set: set10})], ["COVER_FRESH=1", []])
 const navi10 = Object.assign({NAVI_KEY: "2"}, set10)
 ok("10 of release 2.1: the Navi key comes first, as the author ships it: the phone as it was left", [M.offered("10", navi10).map(p => p.key)[0], M.offered("10", navi10).length, M.standard("10", navi10).NAVI_KEY, M.standard("10", set10).NAVI_KEY], ["NAVI_KEY", 5, 2, undefined])
+
+// ---- mod 08 since nac_unchained 2.2 (two kinds of camera, the buttons at the side) and the "Car" key of mod 10
+const eight = {MENU: "left", VIEW: "wide", CONTRAST: "100", zoom: "100", rcas: "0"}, car = (cameras, more) => Object.assign({cameras, small: false}, more)
+const keys = (id, set, ctx) => M.offered(id, set, ctx).map(p => p.key)
+ok("08 of 2.1: the rows as before", keys("08", {zoom: "125", rcas: "0"}, car(1)), ["zoom", "zoomy", "rcas"])
+ok("08 of 2.2: one camera, six rows", keys("08", eight, car(1)), ["MENU", "VIEW", "CONTRAST", "zoom", "zoomy", "rcas"])
+ok("two cameras: the view does nothing there", keys("08", eight, car(2)), ["MENU", "CONTRAST", "zoom", "zoomy", "rcas"])
+ok("nobody knows: the view, and it says for which car", [keys("08", eight, car()).includes("VIEW"), M.label(M.ADJUST["08"][1], car()), M.label(M.ADJUST["08"][1], car(1)), M.label(M.ADJUST["08"][0], car())], [true, "View (one camera)", "View", "Camera buttons"])
+ok("a 7-inch screen, or only sharper (full=0): neither buttons nor view", [keys("08", eight, car(1, {small: true})), keys("08", eight, car(1, {full: "0"}))], [["CONTRAST", "zoom", "zoomy", "rcas"], ["CONTRAST", "zoom", "zoomy", "rcas"]])
+const was = M.values("08", eight, car(1))
+ok("words stay words", [was.MENU, was.VIEW, was.CONTRAST, was.zoom], ["left", "wide", 100, 100])
+ok("a value nobody knows: nothing chosen, nothing written", [M.values("08", {MENU: "right", CONTRAST: "abc", zoom: "100"}, car(1)), M.changes("08", M.values("08", {MENU: "right", CONTRAST: "abc", zoom: "100"}, car(1)), M.values("08", {MENU: "right", CONTRAST: "abc", zoom: "100"}, car(1)), {}, car(1))], [{MENU: "right", zoom: 100, rcas: 0}, ""])
+ok("only what is different", M.changes("08", Object.assign({}, was, {MENU: "bottom", CONTRAST: 0}), was, eight, car(1)), "MENU=bottom CONTRAST=0")
+ok("six rows are one request", M.changes("08", {MENU: "bottom", VIEW: "stretched", CONTRAST: 5, zoom: 130, zoomy: 40, rcas: 10}, was, eight, car(1)), "MENU=bottom VIEW=stretched CONTRAST=5 zoom=130 zoomy=40 rcas=10")
+ok("the standard: as the author ships it, only for the rows that are there", [M.standard("08", eight, car(1)), M.standard("08", eight, car(2)), M.standard("08", {zoom: "125"}, car(1))], [{zoom: 100, rcas: 0, MENU: "left", VIEW: "wide", CONTRAST: 100}, {zoom: 100, rcas: 0, MENU: "left", CONTRAST: 100}, {zoom: 100, rcas: 0}])
+const explain = (set, ctx) => M.explain({id: "08", set}, ctx)
+ok("the words at the left", [explain(eight, car(1)).includes("Wide: you see more"), explain(eight, car(2)).includes("The picture is stretched"), explain(eight, car(2)).includes("Wide:"), explain({zoom: "125"}, car(1)) === M.text({id: "08"}), explain(eight, car(1, {small: true})) === M.text({id: "08"})], [true, true, false, true, true])
+ok("what is not offered is still not listed below, and TWO_CAMERAS is", M.others({id: "08", set: eight, rest: {TWO_CAMERAS: "1"}}), [["TWO_CAMERAS", "1"]])
+const ten = {NAVI_KEY: "2", CAR_KEY: "1"}
+ok("the Car key held: only two cameras", [keys("10", ten, car(2)).includes("CAR_KEY"), keys("10", ten, car(1)).includes("CAR_KEY"), keys("10", ten, car()).includes("CAR_KEY"), M.label(M.ADJUST["10"].slice(-1)[0], car())], [true, false, true, "Car key held: camera (two cameras)"])
+ok("with 28 on it is not offered, but it can be switched off", [keys("10", {NAVI_KEY: "2", CAR_KEY: "0"}, car(2, {key28: true})).includes("CAR_KEY"), keys("10", ten, car(2, {key28: true})).includes("CAR_KEY")], [false, true])
+ok("... and Standard does not set it then", [M.standard("10", ten, car(2, {key28: true})).CAR_KEY, M.standard("10", ten, car(2)).CAR_KEY], [undefined, 1])
+ok("what the page reads from the list", M.context({id: "10", cameras: 2, rest: {full: "0"}}, [mod("28", "on")], "7"), {cameras: 2, small: true, full: "0", key28: true})
+ok("... nothing said: not known", [M.context({id: "08"}, [mod("28", "off")], undefined).cameras, M.context({id: "08"}, [mod("28", "off")], "").key28], [undefined, false])
+// every row of the page must get its value from the car's script: a row that the script does not hand over is never shown (mod 29's style was such a one)
+const sh = fs.readFileSync(path.join(__dirname, "..", "car", "run", "garage.sh"), "utf8")
+const lines_ = /\/\^\(([A-Z0-9_|]+)\)=\/ \{/.exec(sh)[1].split("|"), inside = /w\[k\] ~ \/\^\(([A-Za-z0-9_|]+)\)=\//.exec(sh)[1].split("|")
+ok("every row of Adjust gets its value from the car", Object.entries(M.ADJUST).flatMap(([id, rows]) => rows.filter(p => !(id === "06" && (p.key === "y" || p.key === "zoom")) && !lines_.includes(p.key) && !inside.includes(p.key)).map(p => id + " " + p.key)), [])
 ok("10: the phone's map instead", M.changes("10", Object.assign({}, M.values("10", navi10), {NAVI_KEY: 1}), M.values("10", navi10), navi10), "NAVI_KEY=1")
 ok("06: the other settings, to be read", M.others({id: "06", set: new06, rest: {CARPLAY_TURNS_DELAY_MS: "8000"}}), [["CLUSTER_PICTURE", "1"], ["FULL_HEIGHT", "354"], ["CARPLAY_TURNS_DELAY_MS", "8000"]])
 const eleven = mod("11", "on", "on", {name: "11-lane-colours", rest: {LANES: "3"}})
@@ -388,6 +496,23 @@ ok("the longest wish fits", long.length <= 200 && /^[A-Za-z0-9 .,=_-]+$/.test(lo
     ok("every answer of the helper has room under the sliders", [when.length, said.length > 50, said.filter(s => s.length > 125)], [3, true, []])
 }
 ok("and has no more words than the helper takes", [long.split("=").length - 1 <= 7, /\$# -le 7 \]/.test(fs.readFileSync(path.join(qml, "..", "run", "helper.sh"), "utf8"))], [true, true])
+
+// the months whose drives Charges reads: a charge over the end of a month has one drive on each side
+const asked = (byYear, year, month, known) => {
+    const text = fs.readFileSync(path.join(qml, "ChargesTab.qml"), "utf8"), at = text.indexOf("    function wanted() {")
+    return vm.runInNewContext("(" + text.slice(at, text.indexOf("\n    }\n", at) + 6) + ")()", {byYear, year, month, known, F, today: new Date(2027, 0, 2), key: F.monthKey(year, month)})
+}
+const kept_ = ["2026-10", "2026-12", "2027-01"]
+ok("Charges, a month: also the one with drives before and after it", [asked(false, 2026, 11, kept_), asked(false, 2027, 0, kept_)], [["2026-10", "2026-12", "2027-01"], ["2026-12", "2027-01"]])
+ok("... a year: also the first month with drives after it", asked(true, 2026, 0, kept_), ["2026-10", "2026-12", "2027-01"])
+
+// how far back Since reads: a drive that began before midnight and ended after it is in the month it began
+const far = (key, mark) => {
+    const text = fs.readFileSync(path.join(qml, "SinceTab.qml"), "utf8"), part = name => { const at = text.indexOf("    function " + name + "("); return text.slice(at, text.indexOf("\n", at) + 1 + (name === "monthOf" ? 0 : text.slice(text.indexOf("\n", at) + 1).indexOf("\n    }\n") + 7)) }
+    return vm.runInNewContext(part("monthOf") + part("enough") + "\nenough(" + JSON.stringify(key) + ", [], 0)", {F, has: {both: false, fuelOnly: false}, marks: [mark], T: {rise: () => undefined}})
+}
+const jan1 = Date.UTC(2027, 0, 1, 12) / 1000, dec31 = Date.UTC(2026, 11, 31, 12) / 1000           // noon: the same day in every place's time
+ok("Since: the drive of the stop began in December, so December is read", [far("2027-01", {kind: "charge", stop: jan1, was: {start: dec31}}), far("2026-12", {kind: "charge", stop: jan1, was: {start: dec31}}), far("2027-01", {kind: "charge", stop: jan1, was: {start: 0}})], [false, true, true])
 
 // ---- the motor on the page "My car" and on "Now": the same moment must say the same on both
 const property = (file, name) => {               // the formula behind a property of a page, without its remarks
@@ -654,6 +779,20 @@ ok("landscape: an older drive from its first to its last minute", Land.whole({co
     const line = more => names.map((n, i) => n in more ? more[n] : i < 10 ? 0 : "").join(";")
     const kept = F.drives([line({start: 1, secs: 180, km: 3, column: 60, cup: "10,20,30", cdown: "0,5,0"}), line({start: 2, secs: 180, km: 3, column: 60, max: 60, cused: "100,200,300", cback: "0,50,0"})].join("\n"), true)
     ok("landscape: kept drives, in % and in Wh", [Land.whole(kept[1], 3), Land.whole(kept[0], 3).map(Math.round)], [[10, 20, 30], [6, 12, 18]])
+}
+{   // a drive whose kWh cannot be true (30 December 2026) stays in the list, and the sums leave its kWh out
+    const line = more => { const n = ["start", "secs", "moving", "km", "used", "back"]; const w = Array(49).fill(""); for (let i = 0; i < 10; i++) w[i] = 0; for (const k in more) w[k] = more[k]; return w.join(";") }
+    const list = (wh, n) => Array(n).fill(wh).join(",")
+    const bad30 = line({0: 1798700000, 1: 1550, 2: 100, 3: 0.75, 4: 2.207, 5: 0.088, 22: 60, 23: list(8, 26), 41: 0.76})          // list: 0.21 kWh, the whole drive
+    const good = line({0: 1798600000, 1: 600, 2: 500, 3: 4, 4: 0.7, 5: 0.1, 22: 60, 23: list(70, 10), 41: 4})
+    const late = line({0: 1798500000, 1: 654, 2: 350, 3: 1.93, 4: 1.034, 5: 0.257, 22: 60, 23: list(39, 5), 41: 1.95})            // the recorder started on the way: its list is for 5 of 11 minutes
+    const [a, b, c] = F.drives([bad30, good, late].join("\n"))
+    ok("an impossible kWh is marked, a right one not, and a short list judges nothing", [a.broken, b.broken, c.broken], [true, undefined, undefined])
+    const s = F.sum([a, b])
+    near("... its kWh are not in the sum", s.used, 0.7)
+    near("... nor in the way the sum is for", s.covered, 4)
+    ok("... the km and the drive are, and the sum says how many were left out", [s.km, s.drives, s.nokwh, F.sum([b]).nokwh], [4.75, 2, 1, undefined])
+    ok("... nor in the cost", F.costText(F.cost([a], p)), "")
 }
 // Qt has these names itself: a property of that name keeps the whole page from being loaded, also on the car
 const own_ = /\bproperty\s+\w+\s+(top|bottom|left|right|baseline|horizontalCenter|verticalCenter|data|parent|children|resources|states|transitions|state|layer|smooth|clip|x|y|z|width|height|scale|rotation|opacity|visible|enabled|focus|activeFocus|antialiasing|transform|transformOrigin|childrenRect|implicitWidth|implicitHeight)\b/          // without "g": test() would go on from where the last file ended, and miss some

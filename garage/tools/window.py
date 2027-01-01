@@ -7,6 +7,7 @@ When it opens it asks the car's screen which car it is in; that only reads. One 
 import codecs
 import concurrent.futures
 import datetime
+import ipaddress
 import importlib.util
 import os
 import queue
@@ -27,6 +28,8 @@ _spec = importlib.util.spec_from_file_location('garage', HERE/'garage.py')
 G = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(G)
 WIFI = 'OPEN-MY-NAC'
+# laptop and car in the same Wi-Fi (no board): only commands that change something are begun after a few looks at the connection
+CHANGES = ('install', 'try', 'back', 'uninstall', 'remove')
 MODS_PY = HERE.parents[1]/'tools/nac-mods/mods.py'              # the mods of nac_unchained and our own 28 and 29
 M = None
 if MODS_PY.exists():
@@ -35,8 +38,8 @@ if MODS_PY.exists():
     _spec.loader.exec_module(M)
 # number: what stands on the button
 MODS = {'01': 'Android Auto starts itself', '02': 'Wireless Android Auto and CarPlay', '03': 'Full screen', '04': 'Old map, deprecated: use 06',
-        '05': 'Faster screen and touch', '06': 'Phone map in the cluster', '07': 'Less load (diagnostics off)', '08': 'Rear camera, one camera (VP1)',
-        '09': 'Themes (Peugeot only)', '10': 'Navi key and music extras', '28': 'Front and rear camera (VP2)', '29': 'Battery over Android Auto'}
+        '05': 'Faster screen and touch', '06': 'Phone map in the cluster', '07': 'Less load (diagnostics off)', '08': 'Camera: 08 (VP1 and VP2)',
+        '09': 'Themes (Peugeot only)', '10': 'Navi key and music extras', '28': 'Camera: 28 (other choice for VP2)', '29': 'Battery over Android Auto'}
 PROMPT = 'Type yes to go on: '                                   # garage.py, ask()
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
 GUIDE = 'https://github.com/bogdancraciun67/nac-garage'
@@ -44,7 +47,7 @@ COFFEE = 'https://revolut.me/bogdanp4w'                        # as in the READM
 KNOWN = {'508': 'Peugeot 508 Hybrid', '508-pse': 'Peugeot 508 PSE', '508-diesel': 'Peugeot 508 1.5 diesel', 'e2008': 'Peugeot e-2008'}
 MOTORS = {'508': '225 hp, front-wheel drive', '508-pse': '360 hp, two electric motors', '508-diesel': 'BlueHDi 130 hp'}          # beside the three 508, to tell them apart
 KINDS = {'petrol': 'Petrol', 'diesel': 'Diesel', 'hybrid': 'Plug-in hybrid', 'electric': 'Electric'}
-PARTS = [('sport', 'Sport', 'sprint times, only while driving on your own'), ('settings', 'Settings', 'prices, which drives are kept'), ('papers', 'Papers', 'inspection, insurance, vignettes, your own reminders'), ('switches', 'Mods', 'switch your mods of nac_unchained on and off'),
+PARTS = [('sport', 'Sport', 'sprint times, only while driving on your own'), ('papers', 'Papers', 'inspection, insurance, vignettes, your own reminders'), ('switches', 'Mods', 'switch your mods of nac_unchained on and off'),
          ('adjust', 'Adjust', 'the mods\' own settings, like the height of the map'), ('designs', 'Designs', 'ten looks for the whole screen'), ('break', 'Break', 'five games, only while the car stands'),
          ('height', 'Hills', 'metres up and down on each drive, what a climb costs')]
 
@@ -61,6 +64,7 @@ CHOICES = [('units', 'Display units', [('car', 'as the car says'), ('metric', 'M
            ('massage', 'Front seat massage', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'install', 'massage'),
            ('rear', 'Rear electric motor', [('auto', 'as the car says'), ('on', 'yes'), ('off', 'no')], 'restart', 'rear')]          # these two are not offered if the car's coding says that it has none
 # the pictures of a drive that the firmware has: garage.conf picture=, the numbers are the same as in car/qml/Car.js
+MASS = {'508': 1850, '508-pse': 1940, 'e2008': 1640}                              # what Garage takes as the car's weight when the owner says none: the same numbers as in car/qml/Car.js
 PICTURES = {'hybrid': [('29', '508 SW Hybrid'), ('30', '508 Fastback Hybrid'), ('33', '3008 Hybrid'), ('34', '5008 Hybrid'), ('35', '508 PSE Fastback'), ('36', '508 PSE SW')],
             'electric': [('25', 'e-2008'), ('26', 'e-208')]}
 WHEN = {'restart': 'after a restart', 'install': 'with Install'}
@@ -89,9 +93,9 @@ def pictures(car):
 
 
 def mods_ready():
-    """the mods are on this PC, mod 28 complete"""
+    """the mods are on this PC, this nac_unchained or a newer one, mod 28 complete"""
     camera = M.own('28')
-    return bool(M.releases()) and (not camera or M.camera_complete(camera))
+    return M.fetched() and (not camera or M.camera_complete(camera))
 
 
 def mods_version():
@@ -107,6 +111,14 @@ def mods_for(car):
     release = M.releases()[0][0] if M.releases() else ''
     there = [n for n in MODS if release and M.folder_of(release, n) and M.fits(release, n)]
     return [n for n in there if (car not in M.BASE or M.CAMERA.get(n, car) == car)]
+
+
+def cameras_for(car, seen=()):
+    """the camera mods that can be chosen. seen: what the car says of itself (how many cameras, screen width, firmware), '?' where it does not"""
+    cameras, screen, firmware = seen or ('?', '?', '?')
+    cameras = cameras if cameras != '?' else str(M.CARS_CAMERAS.get(car, '?'))
+    fits = {'08': not (cameras == '2' and screen in ('800', '1280')), '28': cameras != '1' and firmware in ('?', M.CAMERA_FW)}
+    return [n for n in mods_for(car) if n in M.CAMS and fits[n]]
 
 
 def conf_text(car):
@@ -126,6 +138,19 @@ def price(words):
     if not t:
         return ''
     return f'{float(t):.2f}' if re.fullmatch(r'\d{1,2}(\.\d{1,2})?', t) and float(t) >= 0.01 else None
+
+
+def weight(words):
+    """"1780" or " 1780 " -> "1780", nothing -> "" (Garage's own), anything else -> None"""
+    t = words.strip()
+    if not t:
+        return ''
+    return str(int(t)) if re.fullmatch(r'\d{3,4}', t) and 800 <= int(t) <= 3500 else None
+
+
+def own_mass(car):
+    """the weight Garage takes for this car when the owner says none, 0 = none"""
+    return MASS.get(car) or MASS.get(values_of(car).get('like', ''), 0)
 
 
 def chosen(car):
@@ -257,6 +282,133 @@ def connect():
     return None, 'The board is there, but the car\'s screen does not answer. Wait a minute until it has started, then press Connect again.'
 
 
+# ---- laptop and car in the same Wi-Fi: no board. Only after the press on "Connect", only the private network the laptop is in, only port 22 ----
+def private(a):
+    try:
+        return any(ipaddress.ip_address(a) in ipaddress.ip_network(x) for x in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16'))
+    except ValueError:
+        return False
+
+
+def networks():
+    """(all addresses of this laptop, the private ones of them: the way out first). Nothing is sent"""
+    own = [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(('192.0.2.1', 9))                          # only asks Windows which way out it would take
+            own = [s.getsockname()[0], *own]
+    except OSError:
+        pass
+    return own, list(dict.fromkeys(a for a in own if private(a)))
+
+
+def sizes():
+    """{address of this laptop: how many leading bits its network has}, as Windows says. Nothing is sent"""
+    code, out = quiet('powershell', '-NoProfile', '-Command', 'Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { "$($_.IPAddress) $($_.PrefixLength)" }')
+    return {} if code else {a: int(n) for a, n in re.findall(r'^([\d.]+) (\d+)\s*$', out, re.M)}
+
+
+def rounds(own, net, bits):
+    """the addresses to look at, nearest first: the 254 beside the laptop on each private network, then the rest of a larger one (to 4094)"""
+    near = [[f'{a.rsplit(".", 1)[0]}.{n}' for n in range(1, 255)] for a in net]
+    for those in near:
+        yield [a for a in those if a not in own]
+    for a, those in zip(net, near):
+        if bits.get(a, 24) < 24:
+            seen = set(those) | set(own)
+            yield [str(x) for x in ipaddress.ip_network(f'{a}/{max(bits[a], 20)}', strict=False).hosts() if str(x) not in seen]
+
+
+def searched():
+    """the network that Connect would look through, in words: so that a wrong one (a VPN, a work network) is seen before the press"""
+    try:
+        net = networks()[1]
+    except OSError:
+        net = []
+    return f' ({net[0].rsplit(".", 1)[0]}.1 to .254)' if net else ''
+
+
+def banner(address, seconds=3.0):
+    """something there speaks SSH"""
+    try:
+        with socket.create_connection((address, 22), seconds) as s:
+            s.settimeout(seconds)
+            return s.recv(4) == b'SSH-'
+    except OSError:
+        return False
+
+
+def ask_nac(car, address):
+    """who is it? 'mine' (the firmware name of a NAC, and this car's Wi-Fi mark as in its backup), 'other' (another NAC), 'nac' (no backup to compare),
+    '' (not a NAC: a NAS, a Home Assistant ...). Only read, no password offered, no key of it kept"""
+    fake = os.environ.get('GARAGE_TEST_SSH')
+    own = Path(os.environ.get('SystemRoot', r'C:\Windows'))/'System32/OpenSSH/ssh.exe'
+    line = [sys.executable, '-X', 'utf8', fake] if fake else [str(own) if own.exists() else 'ssh']
+    # a device that is not yet known to be a NAC gets nothing of the owner's own: none of this PC's ssh settings, no agent, and no key but this car's
+    key = G.WS/'508/.ssh_nac508' if car == '508' else G.WS/car/'.ssh_nac' if car else None
+    line += ['-F', 'none', *(['-i', str(key), '-o', 'IdentitiesOnly=yes'] if key and key.exists() else ['-o', 'PubkeyAuthentication=no'])]
+    for o in ('ConnectTimeout=6', 'BatchMode=yes', 'PasswordAuthentication=no', 'KbdInteractiveAuthentication=no', 'StrictHostKeyChecking=no', 'UserKnownHostsFile=NUL', 'LogLevel=ERROR',
+              'IdentityAgent=none', 'ForwardAgent=no', 'ClearAllForwardings=yes'):
+        line += ['-o', o]
+    command = f'echo {G.HERE_I_AM}; grep -h ^BUILD_ID= /etc/os-release 2>/dev/null'
+    if car and G.backups(car):
+        command += f'; [ "$(cat /{G.MARK} 2>/dev/null | md5sum | cut -c1-32)" = {G.identity(car)} ] && echo MINE || echo OTHER'
+    try:
+        done = subprocess.run(line+[f'root@{address}', command], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=20, creationflags=NO_WINDOW)
+    except (OSError, subprocess.TimeoutExpired):
+        return ''
+    text = done.stdout.decode('utf-8', 'replace')
+    if not text.startswith(G.HERE_I_AM+'\n') or not re.search(r'^BUILD_ID=.*NAC', text, re.M):
+        return ''
+    return 'mine' if re.search(r'^MINE$', text, re.M) else 'other' if re.search(r'^OTHER$', text, re.M) else 'nac'
+
+
+def find_wifi(car, last=''):
+    """every NAC in the laptop's own private network that answers: [(address, 'mine' | 'other' | 'nac')]. The address of last time first"""
+    own, net = networks()
+    if not net:
+        return []
+    if private(last) and last not in own and last.rsplit('.', 1)[0] in {x.rsplit('.', 1)[0] for x in net} and banner(last) and ask_nac(car, last) == 'mine':
+        return [(last, 'mine')]
+    for those in rounds(own, net, sizes()):
+        with concurrent.futures.ThreadPoolExecutor(min(256, max(64, len(those)//4))) as pool:
+            open_ = [a for a, yes in zip(those, pool.map(banner, those)) if yes]
+        found = [(a, kind) for a in open_[:8] if (kind := ask_nac(car, a))]
+        if found:
+            return found
+    return []
+
+
+def connect_wifi(car, last=''):
+    """-> (address or None, what is wrong, [the addresses to choose from])"""
+    found = find_wifi(car, last)
+    mine = [a for a, kind in found if kind in ('mine', 'nac')]
+    if len(mine) == 1:
+        return mine[0], '', []
+    if mine:
+        return None, 'Two NACs answer in this Wi-Fi. Which one is this car\u2019s?', mine
+    if found:
+        return None, 'A NAC answers, but not the one of this car: the address of its Wi-Fi is not the one in your backup.', []
+    return None, 'Nobody found. Is the car\u2019s screen on, and in the same Wi-Fi as this laptop? Some guest networks and phone hotspots keep devices apart. If you know the car\u2019s address (a phone\u2019s hotspot often lists it), type it below.', []
+
+
+def weak(car, address, times=4):
+    """before something is installed over a house\u2019s Wi-Fi: a few short looks. -> '' or what to say"""
+    slow = 0
+    for _ in range(times):
+        begun = time.time()
+        if not ask_nac(car, address):
+            return 'The connection to the car is not steady: a look did not get through. Nothing was begun. Use the board, or bring the car closer to the router.'
+        slow += time.time()-begun > 5
+    return 'The connection to the car is slow. Nothing was begun. Use the board, or bring the car closer to the router.' if slow > 1 else ''
+
+
+def link_of(car):
+    """'wifi' or 'board', as chosen for this car the last time"""
+    f = G.WS/car/'link.txt' if car else None
+    return 'wifi' if f and f.exists() and f.read_text(encoding='utf-8').strip() == 'wifi' else 'board'
+
+
 class Job(threading.Thread):
     """a command in the background: its text, its questions and its end come as events"""
     def __init__(self, line, env, events):
@@ -311,6 +463,7 @@ class Window:
         self.car, self.nac, self.state, self.page, self.aim = car, None, None, '', ''      # aim: an older version that was gone back to on purpose
         self.job, self.then, self.said, self.note, self.good, self.events, self.closing = None, None, '', '', True, queue.Queue(), False
         self.form, self.side_of_settings = None, 'pages'
+        self.link, self.choices = tk.StringVar(value='board'), []          # how the car is reached: the board, or the same Wi-Fi; which NAC, when two answer
         self.mods_seen, self.ticks = None, {}                    # (car, on the NAC, known on this PC, their release) once it was looked at; {number: ticked}
         self.wanted = None                                       # (car, ticked numbers): kept while the old mods are taken off and the screen restarts
         self.side = tk.Frame(self.root, bg=SIDE, width=self.px(270))
@@ -499,6 +652,7 @@ class Window:
             return
         if car != self.car:
             self.state = self.nac = self.form = None
+            self.choices = []
             self.aim = ''
         self.car = car
         self.go(self.next())
@@ -561,32 +715,77 @@ class Window:
 
     def page_connect(self):
         self.title('Connect the laptop to the car', 'The car is parked and its ignition is on.')
-        for n, words in enumerate(('The board is in the USB port of the car\'s screen, and the phone is unplugged.', 'Wait a minute, until the screen has started completely.', f'This laptop goes to the Wi-Fi {WIFI}. It has no internet meanwhile.'), 1):
+        self.link.set(link_of(self.car))
+        f = self.row(pady=(0, self.px(12)))
+        for value, words in (('board', 'With the board'), ('wifi', 'Same Wi-Fi')):
+            self.pick(f, words, self.link, value, do=self.link_changed, size=15, side='left', padx=(0, self.px(6)))
+        wifi = self.link.get() == 'wifi'
+        steps = ('In the car: join your Wi-Fi in the screen\'s own settings. The phone is unplugged.', 'Put this laptop into the same Wi-Fi. A VPN on this laptop: switch it off.', f'Press Connect. It looks for the car\'s screen in this network only{searched()}.') if wifi else (
+            'The board is in the USB port of the car\'s screen, and the phone is unplugged.', 'Wait a minute, until the screen has started completely.', f'This laptop goes to the Wi-Fi {WIFI}. It has no internet meanwhile.')
+        for n, words in enumerate(steps, 1):
             f = self.row(pady=(0, self.px(4)))
             tk.Label(f, text=str(n), font=self.font(20, True), fg=BLUE, bg=BG, width=2).pack(side='left', anchor='n')
             self.text(f, words, 18, side='left', wide=640)
+        if wifi:
+            self.text(self.body, 'Only your own Wi-Fi with a password, never a public one: a rooted screen lets everything in that network in. Afterwards delete that network in the car. While the car is in your Wi-Fi, wireless Android Auto (mod 02) does not work.', 14, WARN, pady=(self.px(8), 0))
         f = self.row(pady=(self.px(14), 0))
         self.button(f, 'Connect', self.connect, side='left')
         self.button(f, 'Open the Wi-Fi list', lambda: quiet('cmd', '/c', 'start', 'ms-availablenetworks:'), big=False, side='left')
-        self.text(self.body, 'The first time ever? The board opens the car\'s screen once: \u201cHelp on the web\u201d, step 1.', 15, DIM, pady=(self.px(16), 0))
+        for a in self.choices:                                   # two NACs answered
+            self.button(f, a, lambda x=a: self.found(x, '', None), big=False, side='left')
+        if wifi:
+            f = self.row(pady=(self.px(10), 0))
+            self.text(f, 'Or type the car\u2019s address:', 15, DIM, side='left', pady=0)
+            self.typed = tk.Entry(f, font=self.font(15), width=16, bg=BG, fg='white', insertbackground='white')
+            self.typed.pack(side='left', padx=self.px(8))
+            self.typed.bind('<Return>', lambda _: self.connect(at=self.typed.get()))
+            self.button(f, 'Use it', lambda: self.connect(at=self.typed.get()), big=False, side='left')
+        self.text(self.body, ('The first time ever the board is still needed, to open the car\'s screen once: \u201cHelp on the web\u201d, step 1.' if wifi else 'The first time ever? The board opens the car\'s screen once: \u201cHelp on the web\u201d, step 1.'), 15, DIM, pady=(self.px(10), 0))
 
-    def connect(self, page=None):
+    def link_changed(self):
+        f = G.WS/self.car/'link.txt'
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(self.link.get()+'\n', encoding='utf-8')
+        self.choices, self.nac, self.state = [], None, None
+        self.go('connect')
+
+    def connect(self, page=None, at=None):
         if not self.may():
             return
+        if at is not None:
+            at = at.strip()
+            if not private(at):
+                return self.go('connect', 'That is not an address of a home or hotspot network, like 192.168.1.23 or 10.0.0.5.', False)
+
+        car, wifi = self.car, link_of(self.car) == 'wifi'
+        last = G.WS/car/'address.txt'
+        last = last.read_text(encoding='utf-8').strip() if car and last.exists() else ''
 
         def work():
+            choices = []
             try:
-                nac, wrong = connect()
-            except Exception as e:                               # whatever it was: the window must go on
+                if at:
+                    kind = ask_nac(car, at)
+                    nac, wrong = (at, '') if kind in ('mine', 'nac') else (None, 'A NAC answers there, but not the one of this car.' if kind else f'No NAC answers at {at}. Is the car\u2019s screen on, and in the same Wi-Fi?')
+                elif wifi:
+                    nac, wrong, choices = connect_wifi(car, last)
+                else:
+                    nac, wrong = connect()
+            except (Exception, SystemExit) as e:                 # whatever it was: the window must go on
                 nac, wrong = None, f'Windows did not say which networks there are ({e}). Please try again.'
-            self.events.put(('found', nac, wrong, page))
-        self.waiting('Looking for the car', 'This takes up to 20 seconds.')
+            self.events.put(('found', nac, wrong, page, choices))
+        self.choices = []
+        self.waiting('Looking for the car', 'This takes up to a minute.')
         self.job = threading.Thread(target=work, daemon=True)
         self.job.start()
 
-    def found(self, nac, wrong, page):
-        self.job, self.nac = None, nac
+    def found(self, nac, wrong, page, choices=()):
+        self.job, self.nac, self.choices = None, nac, list(choices)
         finding, self.finding = self.finding or not self.car, False
+        if nac and self.car and link_of(self.car) == 'wifi':
+            f = G.WS/self.car/'address.txt'
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_text(nac+'\n', encoding='utf-8')
         if finding:
             self.state = None
             by_itself, self.by_itself = self.by_itself, False
@@ -739,7 +938,7 @@ class Window:
         if not self.form or self.form[0] != self.car or any(c[0] not in self.form[2] for c in offered(self.car)):            # the values stay while you go from one side to the other
             now = values_of(self.car)
             more = {c[0]: tk.StringVar(value=now.get(c[0], '')) for c in offered(self.car)}
-            more.update({k: tk.StringVar(value=now.get(k, '')) for k in ('price_kwh', 'price_litre')}, money=tk.StringVar(value=now.get('money') if now.get('money') in ('lei', '£') else '\u20ac'))
+            more.update({k: tk.StringVar(value=now.get(k, '')) for k in ('price_kwh', 'price_litre', 'mass_kg')}, money=tk.StringVar(value=now.get('money') if now.get('money') in ('lei', '£') else '\u20ac'))
             if pictures(self.car):
                 more['picture'] = tk.StringVar(value=now.get('picture', ''))
             self.form = (self.car, {k: tk.IntVar(value=v) for k, v in parts_of(self.car).items()}, more, now)
@@ -774,7 +973,11 @@ class Window:
                     tk.Entry(f, textvariable=more[name], font=self.font(16), fg=TEXT, bg=CARD, insertbackground=TEXT, relief='flat', width=6, justify='center').pack(side='left', ipady=self.px(3), padx=(0, self.px(12)))
             for value in ('\u20ac', 'lei', '£'):
                 self.pick(f, value, more['money'], value, size=15, side='left', padx=(0, self.px(4)))
-            self.text(self.body, 'Only until you set prices on the page Settings in the car. Empty: no costs are shown.', 13, DIM, pady=(0, self.px(4)))
+            self.text(self.body, 'Only until you set prices on the page Settings in the car. Empty: no costs are shown.', 13, DIM, pady=(0, self.px(6)))
+            f = self.row(pady=(0, self.px(8)))
+            tk.Label(f, text='Weight with driver, kg', font=self.font(16), fg=TEXT, bg=BG, width=20, anchor='w').pack(side='left')
+            tk.Entry(f, textvariable=more['mass_kg'], font=self.font(16), fg=TEXT, bg=CARD, insertbackground=TEXT, relief='flat', width=6, justify='center').pack(side='left', ipady=self.px(3), padx=(0, self.px(12)))
+            tk.Label(f, text=f'empty: about {own_mass(self.car)}' if own_mass(self.car) else 'empty: none is known for this car', font=self.font(13), fg=DIM, bg=BG).pack(side='left')
             for name, words, choices, counts, _ in offered(self.car):
                 f = self.row(pady=(0, self.px(2)))
                 tk.Label(f, text=words, font=self.font(16), fg=TEXT, bg=BG, width=20, anchor='w').pack(side='left')
@@ -801,6 +1004,10 @@ class Window:
                 if values[name] is None:
                     self.side_of_settings = 'values'
                     return self.warn(f'The price of {words} is a number like 1.30, up to 99.99. Nothing was saved.')
+        values['mass_kg'] = weight(values['mass_kg'])
+        if values['mass_kg'] is None:
+            self.side_of_settings = 'values'
+            return self.warn('The weight is a whole number of kg from 800 to 3500, or nothing. Nothing was saved.')
         later = [words for name, words, _, counts, _ in offered(car) if counts == 'install' and values[name] != now.get(name, '')]
         keep_parts(car, {k: bool(v.get()) for k, v in parts.items()}, list(values.items()))
         (G.WS/car/'settings-chosen').write_bytes(b'')
@@ -818,15 +1025,27 @@ class Window:
         if not self.mods_seen or self.mods_seen[0] != self.car:
             self.text(self.body, 'They are on this PC. Now a look at which of them the car has: the car parked, the phone unplugged.', 16)
             return self.button(self.body, 'Look at the car', self.mods_look)
-        _, on, kept, release = self.mods_seen
+        _, on, kept, release, seen = self.mods_seen
         self.__dict__.pop('base', None)
-        self.text(self.body, 'Rear camera: 08 only if your car has one rear camera (VisioPark 1). 28 only with a front and a rear camera (VisioPark 2). Never both.', 15, WARN, pady=(0, self.px(6)))
+        cameras = cameras_for(self.car, seen)
+        both = sorted(set(on) & set(M.CAMS))
+        if len(both) > 1:                                        # put there by hand: two programs cannot draw one camera
+            self.text(self.body, f'Two camera mods are on this car ({" and ".join(both)}). Only one can draw the camera: \u201cRemove the old mods\u201d, restart the screen, then install.', 16, WARN)
+            return self.button(self.body, 'Remove the old mods', self.mods_remove)
+        count = seen[0] if seen[0] != '?' else str(M.CARS_CAMERAS.get(self.car, '?'))
+        self.text(self.body, {'1': 'This car has one rear camera (VisioPark 1). Only one camera mod.', '2': 'This car has a front and a rear camera (VisioPark 2). 08 for two cameras is new and not yet tried in a car. 28 is tried in a 508.'}.get(
+            count, '08 is for one rear camera (VisioPark 1) and, new, for two (VisioPark 2). 28 only for two: there 08 is new and not yet tried in a car, 28 is tried in a 508. Only one camera mod.'), 14, WARN, pady=(0, self.px(4)))
         if on:
             of = f'nac_unchained {mods_version()}' if release == M.releases()[0][0] else 'an older or mixed version'
             self.text(self.body, f'On the car: {", ".join(on)} ({of}). To install them again: remove the old mods, restart, install.', 14, GREEN, pady=(0, self.px(6)))
+        if cameras:
+            f = self.row(pady=(0, self.px(5)))
+            self.text(f, 'Camera:', 14, DIM, side='left', pady=0)
+            for value, words in [('', 'none')]+[(n, {'08': '08 (VP1 and VP2)', '28': '28 (other choice for VP2)'}[n]+('  \u2713 on the car' if n in on else '')) for n in cameras]:
+                self.pick(f, words, self.camera, value, size=13, side='left', padx=(self.px(6), 0))
         grid = tk.Frame(self.body, bg=BG)
         grid.pack(anchor='w')
-        numbers, columns = mods_for(self.car), [tk.Frame(grid, bg=BG), tk.Frame(grid, bg=BG)]
+        numbers, columns = [n for n in mods_for(self.car) if n not in M.CAMS], [tk.Frame(grid, bg=BG), tk.Frame(grid, bg=BG)]
         for column in columns:
             column.pack(side='left', anchor='n', padx=(0, self.px(6)))
         for i, n in enumerate(numbers):
@@ -842,7 +1061,11 @@ class Window:
                 if i == 4:
                     f = self.row(pady=(self.px(3), 0))
                 self.pick(f, value or 'none of these', self.base, value, size=13, side='left', padx=(0, self.px(4)))
-        notes = ['28: press the Car key twice to see the camera on screen. It stretches the reversing picture; two knob restarts in a row switch it off.'] if '28' in numbers else []
+        notes = ['08 looks different from the version before (buttons on the left, more contrast): Mods \u203a Adjust, Buttons: bottom, Contrast: 0.'] if '08' in cameras else []
+        if '28' in cameras:
+            notes.append('28: press the Car key twice to see the camera. It stretches the reversing picture; two knob restarts in a row switch it off.')
+        if '10' in numbers and '08' in cameras:
+            notes.append('10 with 08 on two cameras: hold the Car key 2 seconds for the camera.')
         notes.append('29 needs 03. 04 and 06 never together.')
         self.text(self.body, ' '.join(notes), 13, DIM, pady=(self.px(6), self.px(4)))
         f = self.row()
@@ -879,19 +1102,27 @@ class Window:
                 self.mods_seen = None
                 return self.go('mods', reason(text), False)
             found = {k: (re.search(rf'^{k}((?: \d\d)*) *$', text, re.M) or [None, ''])[1].split() for k in ('ON', 'KEPT')}
-            self.mods_seen = (self.car, found['ON'], found['KEPT'], (re.search(r'^OF (\S+)', text, re.M) or [None, '-'])[1])
+            seen = tuple((re.search(rf'^{k} (\S+)', text, re.M) or [None, '?'])[1] for k in ('CAMERAS', 'SCREEN', 'FIRMWARE'))
+            self.mods_seen = (self.car, found['ON'], found['KEPT'], (re.search(r'^OF (\S+)', text, re.M) or [None, '-'])[1], seen)
             ticked = self.wanted[1] if self.wanted and self.wanted[0] == self.car else {*found['ON'], *found['KEPT']}
             self.ticks = {n: tk.IntVar(value=int(n in ticked)) for n in MODS}
+            fit = cameras_for(self.car, seen)
+            self.camera = tk.StringVar(value=next((n for n in [*found['ON'], *sorted(ticked)] if n in ticked and n in fit), ''))
             self.go('mods', note)
         self.command(['list'], 'Looking at the mods on the car', then, line=self.mods_line(self.car, 'list'))
 
+    def picked(self):
+        """the ticked numbers and the camera of the one choice"""
+        fit = cameras_for(self.car, self.mods_seen[4])
+        return sorted([n for n in mods_for(self.car) if n not in M.CAMS and self.ticks[n].get()]+([self.camera.get()] if self.camera.get() in fit else []))
+
     def mods_remove(self):
-        self.wanted = (self.car, {n for n, v in self.ticks.items() if v.get()})
+        self.wanted = (self.car, set(self.picked()))
         self.mods_do(['remove'], 'Removing the old mods', 'The old mods are off. Restart the car\'s screen (hold the volume knob until it goes dark). Then \u201cLook at the car\u201d and \u201cInstall the ticked mods\u201d: your ticks are kept.')
 
     def mods_install(self):
-        _, on, kept, release = self.mods_seen
-        ticked = [n for n in mods_for(self.car) if self.ticks[n].get()]
+        _, on, kept, release, _ = self.mods_seen
+        ticked = self.picked()
         words = [f'+{n}' for n in ticked if n not in on]+[f'-{n}' for n in kept if n not in ticked and n not in on]
         if on and (release != M.releases()[0][0] or set(on)-set(kept) or set(on)-set(ticked)):
             return self.warn('The mods on the car have to go first: \u201cRemove the old mods\u201d, restart the screen, then install. Your ticks are kept.')
@@ -963,6 +1194,22 @@ class Window:
     def command(self, words, doing, then, line=None, more=''):
         if not self.may():
             return
+        if self.nac and words[:1] and words[0] in CHANGES and link_of(self.car) == 'wifi':
+            car, nac = self.car, self.nac
+
+            def work():
+                try:
+                    wrong = weak(car, nac)
+                except (Exception, SystemExit) as e:
+                    wrong = f'The connection could not be looked at ({e}). Nothing was begun.'
+                self.events.put(('checked', wrong, (words, doing, then, line, more)))
+            self.waiting('Checking the connection', 'A few short looks before anything is changed.')
+            self.job = threading.Thread(target=work, daemon=True)
+            return self.job.start()
+        self.run_command(words, doing, then, line, more)
+
+    def run_command(self, words, doing, then, line=None, more=''):
+        python = Path(sys.executable).with_name('python.exe')    # with pythonw.exe there would be no output
         self.then, self.doing, self.more = then, doing, more
         self.job = Job(line or self.python_line(self.car, *words), {**os.environ, 'GARAGE_WINDOW': '1', **({'NAC_ADDRESS': self.nac} if self.nac else {})}, self.events)
         self.waiting(doing, more)
@@ -1002,6 +1249,13 @@ class Window:
                     self.asked(more[0])
                 elif what == 'found':
                     self.found(*more)
+                elif what == 'checked':
+                    wrong, args = more
+                    self.job = None
+                    if wrong:
+                        self.go(self.page, wrong, False)
+                    else:
+                        self.run_command(*args)
                 else:
                     self.said, self.job, self.closing = more[1], None, False
                     then, self.then = self.then, None

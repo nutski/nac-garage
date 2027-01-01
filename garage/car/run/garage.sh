@@ -66,6 +66,28 @@ say() {                                         # to the screen, and into a log 
         }' >"$S/log.new" && mv "$S/log.new" "$S/log"
 }
 log() { say "$@" >/dev/null; }                  # for helper.sh
+# What the owner wants to see (car/qml/Parts.js has the same rule; tests/parts_test.sh holds both to it). The installer's word is in garage.conf: a part with its own
+# line is on where it says "on", every other one is on unless hide= names it. The car's word, show.NAME=WANT:THEN in DATA/settings.txt, counts while garage.conf says THEN.
+installer_word() {                              # NAME -> on or off, as garage.conf says
+    case $1 in
+        sport|papers|designs|break|height|switches|adjust) if tr -d '\r' 2>/dev/null <"$G/garage.conf" | grep -qxF "$1=on"; then echo on; else echo off; fi ;;
+        *) l=$(tr -d ' \t\r' 2>/dev/null <"$G/garage.conf" | sed -n 's/^hide=//p' | head -n 1); case ",$l," in *",$1,"*) echo off ;; *) echo on ;; esac ;;
+    esac
+}
+shown() {                                       # NAME: fails if it is not wanted
+    w=$(installer_word "$1")
+    c=$(tr -d '\r' 2>/dev/null <"$G/data/settings.txt" | sed -n "s/^show\.$1=//p" | head -n 1)
+    case $c in on:$w|off:$w) [ "${c%:*}" = on ] ;; *) [ "$w" = on ] ;; esac
+}
+prune() {                                       # the car's words that garage.conf has overtaken go: from then on the installer counts again
+    s=$G/data/settings.txt; [ -s "$s" ] || return 0
+    old=$(tr -d '\r' <"$s") || return 0
+    new=$(printf '%s\n' "$old" | while IFS= read -r l; do
+        case $l in show.*=on:on|show.*=on:off|show.*=off:on|show.*=off:off) n=${l#show.}; n=${n%%=*}; [ "${l##*:}" = "$(installer_word "$n")" ] || continue ;; esac
+        printf '%s\n' "$l"
+    done)
+    [ "$new" = "$old" ] || put "$s" "$new"
+}
 news() {                                        # LINE: what the start page tells once when it is opened the next time (Mods.js, news)
     lines=$(grep -vxF "$1" "$S/news" 2>/dev/null | tail -n 4)
     put "$S/news" "${lines:+$lines
@@ -157,7 +179,7 @@ set_now() {                                     # set|rest NN "KEY":"VALUE",...:
         function other(k, v) { gsub(/[^A-Za-z0-9 .,_=:\/+-]/, "", v); sub(/ +$/, "", v); if (o != "") o = o ","; o = o "\"" k "\":\"" substr(v, 1, 60) "\"" }
         function end() { if (s != "") print "set", i, s; if (o != "") print "rest", i, o; s = o = "" }
         $1 == "FILE" { end(); i = $2; next }
-        /^(SIDEBARS|CARPLAY_FULLSCREEN|FULL_FRAME_RATE|FAST_TOUCH|AA_60FPS|SRC_FULL|FULL_HEIGHT|CROP_FULL|CROP_FULL_ROUTE|SIZE_FULL|CARPLAY_CLUSTER_FPS|CARPLAY_MAIN_FPS|TURNS|CLUSTER_PICTURE|CARPLAY_TURNS|CARPLAY_MAP_DRAG|CARPLAY_TEXT|CARPLAY_COVER|COVER_FRESH|AA_TRACK_TEXT|NAVI_KEY|SWIPE)=/ { v = substr($0, index($0, "=") + 1); sub(/[ \t]+#.*$/, "", v); add(substr($0, 1, index($0, "=") - 1), v); next }
+        /^(SIDEBARS|CARPLAY_FULLSCREEN|FULL_FRAME_RATE|FAST_TOUCH|AA_60FPS|SRC_FULL|FULL_HEIGHT|CROP_FULL|CROP_FULL_ROUTE|SIZE_FULL|CARPLAY_CLUSTER_FPS|CARPLAY_MAIN_FPS|TURNS|CLUSTER_PICTURE|CARPLAY_TURNS|CARPLAY_MAP_DRAG|CARPLAY_TEXT|CARPLAY_COVER|COVER_FRESH|AA_TRACK_TEXT|NAVI_KEY|SWIPE|STYLE|MENU|VIEW|CONTRAST|CAR_KEY)=/ { v = substr($0, index($0, "=") + 1); sub(/[ \t]+#.*$/, "", v); add(substr($0, 1, index($0, "=") - 1), v); next }
         /^(PICTURE|WORDS)="/ { sub(/^[A-Z]*="/, ""); sub(/".*$/, ""); n = split($0, w, " "); for (k = 1; k <= n; k++) {
             p = index(w[k], "="); if (w[k] ~ /^(theme|density|inset_bottom|zoom|zoomy|rcas|fullscreen|contrast|vibrance|black|denoise|double_click_camera)=/) add(substr(w[k], 1, p - 1), substr(w[k], p + 1)); else if (w[k] ~ /^[A-Za-z0-9_]+=/) other(substr(w[k], 1, p - 1), substr(w[k], p + 1)) }
             next }
@@ -172,6 +194,11 @@ versions() {                                    # "05 3.2, 22.12": out of the re
         i && /^[^#]/ { i = "" }
         i && match($0, /[(]version [0-9.]+, [0-9.]*[0-9]/) { print i, substr($0, RSTART + 9, RLENGTH - 9); i = "" }'
 }
+cameras() {                                     # -> 1 or 2, nothing when not known: the library the camera program has loaded, as the author of mod 08 looks it up. Only read
+    p=$(systemctl show -p MainPID ovip-parking-aid.service 2>/dev/null); p=${p#MainPID=}
+    case $p in ''|0|*[!0-9]*) return 0 ;; esac
+    if grep -q '/libVP2\.so' "$PROC/$p/maps" 2>/dev/null; then echo 2; elif grep -q '/libVP1\.so' "$PROC/$p/maps" 2>/dev/null; then echo 1; fi
+}
 mods() {                                        # for the page "Mods": what is asked for (mark), what runs since the start of the NAC (live)
     [ -s "$T/mods.start" ] || marks >"$T/mods.start"
     every_mod
@@ -183,16 +210,18 @@ END
     while read -r i w; do case $i in [0-9][0-9]) eval "version$i=\$w" ;; esac; done <<END
 $(versions)
 END
-    comma=
+    comma= cams=
+    [ ! -d "$F/08-rear-camera" ] && [ ! -d "$F/10-misc-stuff" ] || cams=$(cameras)
     echo '['
     marks | while read -r i w by; do
-        eval "live=\$live$i version=\$version$i now=\$set$i rest=\$rest$i" name=
+        eval "live=\$live$i version=\$version$i now=\$set$i rest=\$rest$i" name= extra=
+        case $i in 08|10) [ -z "$cams" ] || extra=",\"cameras\":$cams" ;; esac
         case " $MODS " in *" $i-"*) ;; *) for m in $ALL; do [ "${m%%-*}" != "$i" ] || name=",\"name\":\"$m\""; done ;; esac
         [ -z "$now" ] || { now=",\"set\":{$now}"; [ -s "$S/before/$i.config" ] && now="$now,\"older\":1"; }
         [ -z "$rest" ] || rest=",\"rest\":{$rest}"
         guard=0 why=; for t in "$F/$i"-*/state/tripped; do [ -e "$t" ] && { guard=1; read -r day time why <"$t"; }; done      # "2026-12-26 18:05:11: 2 crashes in one run"
         case $why in *[!A-Za-z0-9\ .,\(\)-]*) why= ;; esac; [ ${#why} -le 90 ] || why=
-        echo "$comma{\"id\":\"$i\",\"mark\":\"$w\",\"live\":\"$live\",\"tripped\":$guard${why:+,\"why\":\"$why\"},\"version\":\"$version\"${by:+,\"by\":\"$by\"}$name$now$rest}"; comma=,
+        echo "$comma{\"id\":\"$i\",\"mark\":\"$w\",\"live\":\"$live\",\"tripped\":$guard${why:+,\"why\":\"$why\"},\"version\":\"$version\"${by:+,\"by\":\"$by\"}$extra$name$now$rest}"; comma=,
     done
     echo ']'
 }
@@ -241,7 +270,7 @@ design() {                                      # list | add DIR (one or more de
                 echo "$n$(whole "$d" || echo ' - DAMAGED, it is not shown. Add it again')$([ "$n" != "$first" ] || echo ' - opens together with Garage')"
             done
             [ -n "$any" ] || echo "no design is on this NAC"
-            grep -q '^designs=on' "$G/garage.conf" 2>/dev/null || echo "the page Designs is not switched on (designs=on in garage.conf, then: settings)" ;;
+            shown designs || echo "the page Designs is not switched on (on the screen: Settings, Pages; or designs=on in garage.conf, then: settings)" ;;
         add)
             [ -e "$G/installed" ] || { echo "Garage is not installed"; return 1; }
             free=$(df -k "$R/opt" | awk 'NR>1 {v=$(NF-2)} END {print v}')
@@ -407,8 +436,9 @@ reader() {
     [ -e "$T/applied" ] || exit 0               # switched off meanwhile
     cd / || exit 0
     song= height=; rm -f "$T/height"
-    [ ! -x "$G/bin/garage-song" ] || ! grep -q '^designs=on' "$G/garage.conf" 2>/dev/null || song=yes           # which song plays, for the designs
-    [ ! -x "$G/bin/garage-height" ] || ! grep -q '^height=on' "$G/garage.conf" 2>/dev/null || height=yes        # how high the car is, for the hills of a drive
+    prune
+    [ ! -x "$G/bin/garage-song" ] || ! shown designs || song=yes                 # which song plays, for the designs
+    [ ! -x "$G/bin/garage-height" ] || ! shown height || height=yes              # how high the car is, for the hills of a drive
     # Both end together with the recorder, and nothing waits for them. FROM THE TRAP ON NO OTHER COMMAND: the NAC's shell waits for one until all its children have ended, so until these two do: for ever
     trap '' CHLD
     if [ -n "$song" ]; then "$G/bin/garage-song" -r "$T" </dev/null >/dev/null 2>&1 & fi
@@ -616,6 +646,8 @@ status() {
 case $1 in
     start|guard|reader|on|once|try|status|mods|versions) "$1" ;;
     off|install|uninstall|news|log|design) c=$1; shift; "$c" "$@" ;;
+    shown) shown "$2" ;;                        # for helper.sh
+    word) installer_word "$2" ;;
     try-end) try_end ;;
     *) sed -n '2,26p' "$0"; exit 2 ;;
 esac

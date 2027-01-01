@@ -30,7 +30,8 @@ static struct {                                                  /* since the ig
     double m0, wh0;                                              /* both where the car's average began: 0, or where its owner has set it back */
     double down, kw;                                             /* now: kW won back, kW of the battery */
     double mark, secs, part[PARTS];                              /* the piece that is going on: what the counter said at its beginning (-1 = there is none), its length, Wh of each part with factor 1 */
-} en = {-1, 1, 0, 0, 0, 0, 0, 0, 0, -1, 0, {0}};
+    int looked, taken;                                           /* has this run looked in DATA/ignition.txt; taken: what the counters held when the drive began is in a saved drive already */
+} en = {-1, 1, 0, 0, 0, 0, 0, 0, 0, -1, 0, {0}, 0, 0};
 
 static double nac_up = -1;                                       /* tests: for how long the NAC has been running */
 static double from_file(const char *name, double otherwise);
@@ -77,12 +78,49 @@ static void learn(double wh) {                                   /* what the cou
     fit.n++; fit.changed = 1;
     fit_solve();
 }
+/* A drive was saved while the ignition stayed on (another version was installed, recording was switched off): what the car's counters held then is in that line already.
+ * DATA/ignition.txt keeps how far they were: the odometer (0.1 km), the metres since the ignition, where the car's average began (metres and Wh), and when. If the recorder
+ * that starts within half an hour finds the counters gone on from there, the drive that begins here starts at what they say at that moment, not at 0. And they can be
+ * believed again. Later than that the ignition has very likely been off: the wheel counter wraps every 6.5 km, and its place alone says too little then. */
+#define NOTE_S 1800
+static void ignition_note(double odo, double way, double way0, double wh0, int off, double when) {
+    char line[100];
+    if (off || way < 350 || odo < 0 || !(energy_car() || d.counted)) return;       /* d.counted: the 508's, also when this run has heard nothing of the car */
+    write_file(data_dir, "ignition.txt", line, snprintf(line, sizeof line, "%.0f %.0f %.0f %.1f %.0f\n", odo, way, way0, wh0, when), 1);
+}
+static void taken_look(void) {                                   /* once in a run; with a note also the car's wheel counter and odometer are needed, so it is looked again until both are there */
+    double odo = 0, way = 0, way0 = 0, wh0 = 0, when = 0;
+    if (en.looked || !(energy_car() || plugin())) return;
+    FILE *f = fopen(path(data_dir, "ignition.txt"), "rb");
+    int n = f ? fscanf(f, "%lf %lf %lf %lf %lf", &odo, &way, &way0, &wh0, &when) : 0;
+    if (f) fclose(f);
+    if (n != 5 || way < 350 || odo < 0 || way0 < 0 || way0 > way || fabs(wall() - when) > NOTE_S) { en.looked = 1; return; }       /* no note, a damaged one, or an old one */
+    if (en.wheel < 0 || !known(F_ODO)) { if (d.secs > 10) en.looked = 1; return; }       /* a car without an odometer: not to be judged */
+    en.looked = 1;
+    double there = way + ((double)val[F_ODO] - odo) * 100, m = en.wheel / 10.0;
+    m += 6553.6 * fmax(0, round((there - m) / 6553.6));
+    en.taken = there >= way - 100 && fabs(m - there) <= 300;     /* not so if the ignition was off in between: the counters began at 0 again */
+    if (en.taken) { en.m = m; en.m0 = way0; en.wh0 = wh0; en.sure = 1; }       /* the way since the ignition is known again, also right after the NAC started */
+}
+static void taken_from(double is) {                              /* the counters speak for the first time: the drive begins at what they held then, and keeps what it has counted itself */
+    if (!en.taken) return;
+    d.from = is - (en.wh - d.from);
+    en.taken = 0;
+}
+static double counted(void) {                                    /* counter(), once it is known from where this drive's share of it begins */
+    taken_look();
+    double is = counter();
+    if (!en.looked) return -1;
+    if (is >= 0) taken_from(is);
+    return is;
+}
 static void energy_break(void) {                                 /* the ignition has come on anew: its counters begin at 0. The drive ends (second() in garaged.c); if it cannot be kept, it goes on with this */
     d.done = d.moved ? energy_net() : 0;                         /* not a drive yet: it begins with this ignition */
     d.from = en.m = en.m0 = en.wh = en.wh0 = 0;
     d.sure_done = d.sure_km; d.part_km = 0; d.ign_km = d.km;
     plug_break();
     en.mark = -1; en.average = 0;                                /* d.average stays: the line of this drive is made with it */
+    en.looked = 1; en.taken = 0;                                 /* nothing of a new ignition has been saved yet */
 }
 static int energy_unmoved(void) {                                /* not a metre since the ignition came on: its counters are at 0 and tell nothing when it comes on anew. 1: begun again here too */
     if (!(energy_car() || plugin()) || en.m >= 5) return 0;
@@ -90,10 +128,11 @@ static int energy_unmoved(void) {                                /* not a metre 
     return 1;
 }
 static void energy_resume(void) {                                /* the drive goes on after a restart of the NAC: how far the car's counters are by now. The wheel counter wraps, the odometer (0.1 km) does not */
-    if (!go.on || en.wheel < 0 || !known(F_ODO)) return;
+    if (!go.on) { taken_look(); return; }
+    if (en.wheel < 0 || !known(F_ODO)) return;
     double there = go.m + ((double)val[F_ODO] - go.odo) * 100, m = en.wheel / 10.0;
     m += 6553.6 * fmax(0, round((there - m) / 6553.6));
-    go.on = 0;
+    go.on = 0; en.looked = 1;
     if (fabs(m - there) > 300 || m < go.m - 1) { renewed = energy_car(); return; }          /* the ignition was off in between after all: for the 508 a short stop */
     d.done = go.done; d.from = go.from; d.sure_done = go.sure; d.part_km = go.part + (m - go.m) / 1000; d.ign_km = go.ign_km;
     plug_resume();
@@ -129,7 +168,7 @@ static void energy_step(struct column *c, double dt, double step) {        /* dt
     c->e[u] += (float)((en.kw + en.down) * h); c->e[1 - u] += (float)(en.down * h);
     if (v > 0) { d.high = fmax(d.high, en.kw); d.low = fmin(d.low, en.kw); }
     d.part_km += step;
-    double is = counter();
+    double is = counted();
     if (is >= 0) { en.wh = is; d.sure_km = d.sure_done + d.part_km; }
     d.net = energy_net();
     d.average = is >= 0 && !d.done && !d.from && !en.m0 ? en.average : 0;

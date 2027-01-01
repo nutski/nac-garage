@@ -1,0 +1,6 @@
+{
+    "name": "Orbit",
+    "line": "Your battery, or your tank, as a planet, and rings that show how far it takes you",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

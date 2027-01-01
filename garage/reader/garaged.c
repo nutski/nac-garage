@@ -72,6 +72,7 @@ enum { COLUMNS = 600, TRACK = 2200, BARS = 6, MODES = 16, KEPT = 288 };      /* 
 #define CLOSE 4e9           /* -e with this: no clock at all, only close the open drive */
 #define WARM 70             /* degrees: below this the engine counts as cold */
 #define SETTLE 10.0         /* s: the parts of a new bar (used, won back, petrol) come in three messages, on the 508 within a second: so long they are waited for */
+#define FUEL_JUMP 100       /* steps of the injection counter at once that are not believed before the next message */
 #define ALIVE 5.0           /* s in which the battery's power is neither 0 nor at its end, before it is believed; and it must be so for a 20th of the way's time */
 #define USED_TOP 50         /* kWh/100 km: the car's own bars end here, a higher value is not shown. Standing gives this too */
 #define BACK_TOP 20
@@ -97,6 +98,7 @@ static int holding;                                              /* how many end
 /* ---- the values as they came ---- */
 static unsigned long long val[FIELDS];
 static unsigned char seen[FIELDS];
+static unsigned char anew[FIELDS];                               /* heard since since.h last emptied it */
 static short first_of[0x800];      /* message -> first field, or -1 */
 
 static int known(int f) { return seen[f] && val[f] != FIELD[f].none1 && val[f] != FIELD[f].none2; }
@@ -148,7 +150,7 @@ static double acc, acc_v, acc_t = -1;                             /* km/h a seco
 static double pending_t = -1, pending_km;
 static double paused = -1;         /* since when the ignition is off */
 static int switched;               /* the ignition is off */
-static int seen_petrol, petrol_was, learned;                    /* learned: sign of earlier drives */
+static int seen_petrol, petrol_was, petrol_odd = -1, learned;    /* learned: sign of earlier drives. petrol_odd: a big step of the injection counter, not taken yet */
 static int wheel_was = -1;                                      /* the wheel counter at the last step, -1 = not seen */
 static double ml_t[64], ml_v[64]; static int ml_n;              /* petrol of the last seconds, for "petrol now" */
 
@@ -227,6 +229,23 @@ static int using_sign(void) {      /* index into e[]: 0 = raw plus is the using 
 }
 
 /* ---- the columns ---- */
+static struct column *column(void);
+static void burnt(int steps) {                                   /* of the injection counter, 0.08 ml each */
+    double ml = steps * 0.08;
+    d.ml += ml; column()->ml += (float)ml;
+}
+/* A diesel 508 sent damaged messages (30 December 2026): the counter jumped about 10 ml and went back with the next, which added 9 % to its litres. A real counter
+   only goes forward, and not 8 ml from one message to the next: such a step waits for the next one. Does that go on from the jump, it was real; does it go on from
+   before, the jump was a damaged message. */
+static void petrol_counter(int now) {
+    if (!seen_petrol) { seen_petrol = 1; petrol_was = now; petrol_odd = -1; return; }
+    if (petrol_odd >= 0 && ((now - petrol_was) & 255) > FUEL_JUMP && ((now - petrol_odd) & 255) < 128) {
+        burnt((petrol_odd - petrol_was) & 255); petrol_was = petrol_odd;
+    }
+    petrol_odd = -1;
+    if (((now - petrol_was) & 255) > FUEL_JUMP) { petrol_odd = now; return; }
+    burnt((now - petrol_was) & 255); petrol_was = now;
+}
 static struct column *column(void) {
     int k = (int)(d.secs / d.col_s);
     while (k >= COLUMNS) {                                       /* full: put two and two together */
@@ -246,6 +265,7 @@ static struct column *column(void) {
 
 static void stretch_new(void);
 static void climb_new(void);
+static void since_save(void);                                    /* since.h */
 static double energy_since(void);
 static void new_drive(void) {
     stretch_new(); climb_new();
@@ -489,7 +509,9 @@ static void message(double t, int id, const unsigned char *data, int size) {
         int right = 8 * size - FIELD[f].start - FIELD[f].bits;
         if (right < 0) continue;                                 /* this message is too short for it */
         unsigned long long x = whole >> right & ((1ULL << FIELD[f].bits) - 1);
-        if ((seen[f] && x == val[f]) || (fuel_only() && of_battery(f))) continue;
+        if (fuel_only() && of_battery(f)) continue;
+        anew[f] = 1;                                             /* since.h: heard from the car, also the same value again */
+        if (seen[f] && x == val[f]) continue;
         val[f] = x; seen[f] = 1; fresh = 1;
         if (f == F_SPEED && (acc_t < 0 || t - acc_t >= 0.5)) {   /* sent only when it changes: the time between is known */
             acc = acc_t < 0 || t - acc_t > 5 ? 0 : (speed() - acc_v) / (t - acc_t);
@@ -508,9 +530,7 @@ static void message(double t, int id, const unsigned char *data, int size) {
             if (volt > volt_high) volt_high = volt;
         }
         if (f == F_PETROL && kind != ELECTRIC) {
-            double ml = seen_petrol ? (((int)x - petrol_was) & 255) * 0.08 : 0;
-            d.ml += ml; column()->ml += (float)ml;
-            seen_petrol = 1; petrol_was = (int)x;
+            petrol_counter((int)x);
             if (ml_n == 64) { memmove(ml_t, ml_t + 1, 63 * sizeof *ml_t); memmove(ml_v, ml_v + 1, 63 * sizeof *ml_v); ml_n = 63; }
             ml_t[ml_n] = t; ml_v[ml_n++] = d.ml;
         }
@@ -609,8 +629,10 @@ static void live(double t, int on_line) {
     if (power_known() && v > 5) put(",\"per100\":%.0f", kw * 100 / v);
     else if (energy_on() && en.kw && v > 5) put(",\"per100\":%.0f", en.kw * 100 / v);
     if (known(F_SPEED)) put(",\"speed\":%.0f", v);
+    if (known(F_RANGE) && !fuel_only()) put(",\"range\":%d", (int)val[F_RANGE]);        /* beside the % in every page's header */
     if (known(F_SOC)) put(",\"soc\":%d", (int)val[F_SOC]);
     else if (level_about() > 0) put(",\"socabout\":%d", level_about());
+    if (kind != ELECTRIC && known(F_FUEL)) put(",\"tank\":%d", (int)val[F_FUEL]);              /* %, for the page "Since" */
     if (kind != ELECTRIC) put(",\"engine\":%d", engine_runs());
     if (petrol >= 0) put(",\"lh\":%.1f", petrol);
     if (petrol >= 0 && v > 5) put(",\"l100\":%.1f", petrol * 100 / v);
@@ -640,6 +662,7 @@ static void live(double t, int on_line) {
     if (kw_real() || r.about == 1) put(",\"max\":%d,\"min\":%d", r.max, r.min);
     if (d.needle_ok) put(",\"nmax\":%.0f,\"nmin\":%.0f", d.needle_max, d.needle_min);
     put(",\"drive\":{\"moved\":%d,\"km\":%.2f,\"secs\":%.0f,\"moving\":%.0f", d.moved, r.km, d.secs, d.moving);
+    if (d.secs > 0) put(",\"start\":%.0f", wall() - d.secs - d.pause);                                    /* as its line will say it (started()) */
     if (r.power) put(",\"used\":%.3f,\"back\":%.3f,\"byengine\":%.3f,\"from\":\"power\"", r.used, r.back, r.engine);
     else if (r.about) {
         put(",\"used\":%.3f,\"back\":%.3f,\"from\":\"counter\",\"sure\":%.2f", r.used, r.back, d.sure_km);
@@ -737,6 +760,7 @@ static void save_current(void) {
     d.wall = wall(); d.car_min = car_min;
     d.way = en.sure > 0 ? en.m : 0; d.way0 = en.m0; d.wh0 = en.wh0; d.off = switched; d.ign_engine = plug.petrol;
     save();
+    since_save();                                                /* beside the open drive: it is what the car was like at this stop */
 }
 #define MONTH_HEAD "# month;drives;km;used kWh;recovered kWh;kWh from the engine;litres;electric km;seconds;km that the kWh are for;the car's own bars at the top of their scale: used;recovered;km of drives whose kWh are worked out\n"
 #define DRIVE_HEAD "# start;seconds;moving;km;used kWh;recovered kWh;kWh from the engine;litres;engine seconds;electric km;starts;cold starts;battery % at start;at end;outside;max kW;min kW;electric % as the car counts;bar km;bars used;bars recovered;modes (mode:seconds/km);column seconds;used Wh;recovered Wh;from the engine Wh;petrol ml;heating and climate, % of the gauge x hours;the same %;highest drive power %;lowest;range won by slowing down km;by the engine km;seconds of it;the car's own bars (used/recovered in kWh per 100 km/petrol in 0.1 l per 100 km/metres/minutes);drive power above 0 %;below 0 %;metres;the NAC's clock then, minutes from UTC;of the bars that the kWh come from, at the top of their scale (then it is at least so much): used;recovered;the kWh are worked out (energy.h), so many km of them vouched for by the car's own counter;highest kW, about;lowest;metres up;metres down;end above start;km for which the height is known;height above the start in each column\n"
@@ -887,10 +911,14 @@ static int finish(double end) {                                  /* the drive is
         if (end < DATE) return 0;
         if (pending_t >= 0) { close_bar(pending_t, pending_km); pending_t = -1; }
         was = d;
+        double way = d.way, way0 = d.way0, wh0 = d.wh0, odo = d.odo1;       /* as the drive was saved last: a run that only closes it has heard nothing of the car */
+        int off = d.off;
         if (d.top > -99 && d.top < WARM) d.stopped_cold++;       /* the engine still ran, and was cold */
         d.top = -99;
         d.wall = end;
         if (!save() || !keep_drive()) { d = was; data_ok = 0; return 0; }          /* first the open drive as it ends: cut off from here on, the next start finds the same start for it */
+        if (en.wheel >= 0) { way = d.way; way0 = d.way0; wh0 = d.wh0; off = d.off; odo = d.odo1; }
+        ignition_note(odo, way, way0, wh0, off, end);
         int s = sign_evidence();
         if (s && s != learned && results().km >= 3) {
             learned = s;
@@ -979,6 +1007,8 @@ static void take_up(void) {                                      /* after a rest
     if (known(F_ODO)) { energy_resume(); odometer((double)val[F_ODO]); }
 }
 
+#include "since.h"          /* after results() */
+
 /* ---- once a second ---- */
 static int watched(double mono, char *what) {                    /* an open page touches RUN/watch every few seconds */
     static long long stamp = -1; static double until;            /* -1: not looked yet; an old file from before counts for nothing */
@@ -1011,7 +1041,7 @@ static void second(double t) {                                   /* what the dri
         if (paused >= 0 && !undecided && !d.moved && energy_unmoved()) new_drive();      /* parked and heated, off, and on again */
         paused = -1; remind(0);
     }
-    else if (paused < 0) { switched_off(); paused = t; d.shift_ok = 0; save_current(); }          /* whether the car counts its five minutes on is not known: the next bar is only one that is seen */
+    else if (paused < 0) { switched_off(); paused = t; d.shift_ok = 0; save_current(); remove(path(data_dir, "ignition.txt")); }          /* whether the car counts its five minutes on is not known: the next bar is only one that is seen */
     if (renewed && !undecided) { renewed = 0; if (finish(wall()) || hold(wall())) still_since = t; else d.average = 0; }      /* could not be kept: then it goes on as one */
     int own = energy_on() && !off && !silent;                    /* the e-2008 with its ignition on: its own average goes on while it stands, and so does the drive */
     if (own) still_since = t;                                    /* the ten minutes begin when it goes off */
@@ -1022,6 +1052,7 @@ static void second(double t) {                                   /* what the dri
     if (holding && (again < 0 || again > t || t - again >= 60)) { again = t; held_again(); }
     if (reminding && (cable() || charging())) remind(0);
     charge_second(t);
+    if (!undecided) since_second(t);
     climate_second(t);
     cell_second();
     near_second();
@@ -1258,7 +1289,7 @@ int main(int argc, char **argv) {
     memset(first_of, 0xff, sizeof first_of);
     for (int f = FIELDS - 1; f >= 0; f--) first_of[FIELD[f].can] = (short)f;
     settings();
-    climate_load(); early_load(); energy_load(); cell_load();
+    climate_load(); early_load(); energy_load(); cell_load(); since_load();
     if (log && epoch >= 0) wall_fixed = epoch;
     for (int i = 0; i < HELD; i++) if (read_open(held_name(i)) > 0) { held[i] = d; waits[i] = 1; holding++; }
     new_drive();

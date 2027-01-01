@@ -42,9 +42,9 @@ static void plug_step(double dt, double step) {
     en.wh += wh; plug.tail[0] += wh; plug.tail[1] += down * h;
     d.back_wh += down * h;             /* by slowing down, and what the engine puts in: the car's bars have both in one */
     d.part_km += step; d.counted = 1;
-    double is = counter();
+    double is = counted();
     if (plug.petrol) is = -1;
-    else if (is < 0 && en.average == 500 && en.m - en.m0 >= 350) en.wh = fmax(en.wh, en.wh0 + 0.5 * (en.m - en.m0));        /* 50 "or more" */
+    else if (is < 0 && en.looked && en.average == 500 && en.m - en.m0 >= 350) { double least = en.wh0 + 0.5 * (en.m - en.m0); taken_from(least); en.wh = fmax(en.wh, least); }        /* 50 "or more" */
     if (is >= 0) { en.wh = is; d.sure_km = d.sure_done + d.part_km; }
     d.net = energy_net();
     d.average = is >= 0 && !d.done && !d.from && !en.m0 ? en.average : 0;

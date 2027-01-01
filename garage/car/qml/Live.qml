@@ -16,7 +16,9 @@ Page {
     title: "Live"
     taken: garage ? garage.taken : 0             // the engine is still cold: the capsule in the header (Cold.qml)
     note: reader && !(garage && (garage.warning || garage.won)) ? F.word(reader.car, 838).replace(F.NONE, "") : ""     // the drive mode; not under what the header says (Home.qml)
-    onReaderChanged: if (reader && reader.live.charge) tabs.switchToTab(1)                 // it stands at a cable
+    onHasChanged: if (has.known) tabs.switchToTab(garage.firstScreen("live"))
+    onReaderChanged: if (reader && reader.live.charge && on("charging")) tabs.switchToTab(1)                 // it stands at a cable
+    function on(screen) { return !garage || garage.screenOn("live", screen) }        // Settings, Pages
 
     Course { id: track; objectName: "course"; reader: page.reader; on: !!page.garage && page.garage.shown && !!page.reader && tabs.currentIndex === 0 }
     TabView {
@@ -25,9 +27,9 @@ Page {
         buttonAreaVisible: false
         initialIndex: 0
         tabs: [
-            Tab { name: "Consumption"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: FlowTab { course: track; has: page.has; past: page.garage ? page.garage.past : null; prices: page.garage ? page.garage.prices : []; car: page.reader ? page.reader.car : ({}); silent: page.reader ? page.reader.silent : "" } },
-            Tab { name: "Charging"; showTabButton: page.has.battery; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: PowerTab { live: page.reader ? page.reader.live : ({}); car: page.reader ? page.reader.car : ({}); has: page.has; past: page.garage ? page.garage.past : null } },
-            Tab { name: "Power"; showTabButton: !!page.reader && page.reader.live.nm !== undefined; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: EngineTab { objectName: "engine"; live: page.reader ? page.reader.live : ({}); car: page.reader ? page.reader.car : ({}) } }
+            Tab { name: "Consumption"; showTabButton: page.on("consumption"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: FlowTab { course: track; has: page.has; past: page.garage ? page.garage.past : null; prices: page.garage ? page.garage.prices : []; car: page.reader ? page.reader.car : ({}); silent: page.reader ? page.reader.silent : "" } },
+            Tab { name: "Charging"; showTabButton: page.has.battery && page.on("charging"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: PowerTab { live: page.reader ? page.reader.live : ({}); car: page.reader ? page.reader.car : ({}); has: page.has; past: page.garage ? page.garage.past : null } },
+            Tab { name: "Power"; showTabButton: !!page.reader && page.reader.live.nm !== undefined && page.on("power"); unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: EngineTab { objectName: "engine"; live: page.reader ? page.reader.live : ({}); car: page.reader ? page.reader.car : ({}) } }
         ]
     }
 }

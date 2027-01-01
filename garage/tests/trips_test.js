@@ -266,4 +266,82 @@ ok('the lines of a hybrid', JSON.stringify(r.map(x => x[0])) === '["Distance","E
 r = T.review(six.map(d => ({...d, used: undefined, back: undefined, litres: d.km * .06, from: undefined, enginesecs: 900})), [], 2026, 11, now, P)
 ok('the lines of a petrol car', T.reviewRows(r, P, [], ['', '']).map(x => x.join(' ')).join('|') === 'Distance 93 km|Drives 6|l/100 km 6.0|Petrol 5.6 l|Outside 5 \u00b0C', T.reviewRows(r, P, [], ['', '']))
 
+// since the last charge or refuelling (3.0)
+const S = at(20, 8), mark = (kind, stop, start, more) => [kind, stop, stop + 3600, 1000, kind === 'fuel' ? 17 : 30, kind === 'fuel' ? 57 : 90,
+    start, 4, 600, 500, 1.0, 0.2, 0.3, 40, 10, 5, 3, 4, 100, 200, 60, 20, 0.1].map((x, i) => i && more && more[i] !== undefined ? more[i] : x).join(';')
+let ms = T.marks('# kind;\n' + mark('charge', S + 900, S) + '\n' + mark('fuel', S + 2000, S) + '\n' + mark('charge', S - 9000, S - 9900) + '\nrubbish\ncharge;1;2\nother;' + mark('charge', S, S).slice(7) + '\n' + mark('charge', S, S).replace(/;0\.1$/, ';') + '\n')
+ok('the marks, newest first, rubbish is left out', ms.length === 3 && ms[0].kind === 'fuel' && ms[1].stop === S + 900 && ms[1].before === 30 && ms[1].after === 90 && ms[1].was.km === 4 && ms[1].was.byengine === 0.1, ms)
+const kd = (start, km, used, more) => Object.assign({start, zone: 0, km, secs: 1800, moving: 1500, used, back: used * .1, byengine: 0, litres: 0, ekm: km, enginesecs: 0, gauge: 90, from: 'counter', soc0: 80, soc1: 70, climb: 100, fall: 80, highkm: km, coastm: 300, idle: 500, idleml: 100}, more)
+const kept = [kd(S + 90000, 5, 1.0), kd(S + 50, 12, 3.0, {secs: 2000, moving: 1700}), kd(S - 40000, 20, 5)]
+const live = {drive: {moved: 1, start: S + 200000, km: 2, secs: 300, moving: 250, used: .5, back: .05, from: 'counter', ekm: 2, gauge: 10, soc0: 60, soc1: 58}, odo: 1035, soc: 58}
+let x = T.since('charge', ms, kept, live)
+ok('charge: the open drive, the later one, and of the one at the stop the part after it', x.list.length === 3 && x.after === 90 && x.odo === 1000 && x.list[0].start === S + 200000 && x.list[2].start === S + 50, x.list.map(d => d.start - S))
+near('... km of that one', x.list[2].km, 12 - 4, 1e-9); near('... its kWh', x.list[2].used, 3.0 - 1.0, 1e-9); near('... its time', x.list[2].moving, 1700 - 500, 1e-9)
+ok('... no seconds with a known power for a part', x.list[2].ready === undefined)
+let sum = T.sinceSum(x.list, {full: 3, base: .5})
+near('together: km', sum.km, 2 + 5 + 8, 1e-9); near('together: from the battery (the one of the stop: 3.0 - 1.0 used, 0.3 - 0.2 won back)', F.net(sum), (.5 - .05) + (1.0 - .1) + (2.0 - .1), 1e-9)
+near('together: hills', sum.climb, 100 + (100 - 10), 1e-9)
+ok('the split is of the drives with a gauge: all three', sum.split && Math.abs(sum.split.km - 15) < 1e-9 && Math.abs(sum.split.all - F.net(sum)) < .001, sum.split)
+near('climate: the gauge times what it means', sum.split.heat, 3 * (10 + 90 + 50) / 100, 1e-9)
+const half = T.sinceSum([kd(S, 10, 2), kd(S, 10, 2, {gauge: undefined})], {full: 3, base: .5})
+ok('a drive without a gauge is not in the split, only in the sum', half.km === 20 && half.split.km === 10, half.split)
+ok('nothing learned about the climate: no split', T.sinceSum([kd(S, 10, 2)], undefined).split === undefined)
+x = T.since('fuel', ms, kept, live)
+ok('fuel: from its own mark, stop S+2000', x.list.length === 3 && x.when === S + 2000 + 3600 && x.after === 57)
+ok('no mark of a kind: a refuelling is never guessed', T.since('fuel', ms.filter(m => m.kind === 'charge'), kept, live) === undefined)
+ok('... a charge by the last rise between two drives', (() => { const r = T.since('charge', [], [kd(S + 100, 5, 1, {soc0: 90, soc1: 80}), kd(S, 5, 1, {soc0: 50, soc1: 46})], {}); return r && r.list.length === 1 && r.after === 90 && r.when === S + 100 })())
+ok('... 2 % is none', T.since('charge', [], [kd(S + 100, 5, 1, {soc0: 48, soc1: 40}), kd(S, 5, 1, {soc0: 50, soc1: 46})], {}) === undefined)
+ok('the drive that is under way counts from its first move only', T.since('charge', ms, [], {drive: {moved: 0, start: S + 200000, km: 0}}).list.length === 0)
+const hy = T.sinceSum([kd(S, 10, 2, {enginesecs: 0, litres: 0}), kd(S, 20, 1, {enginesecs: 300, litres: .9, ekm: 8})])
+near('a hybrid: the average only of the drives without the engine', hy.plain.per, 100 * (2 - .2) / 10, 1e-9); near('... electric share of all', F.electric(hy), 100 * 18 / 30, 1e-9)
+ok('the cost since refuelling is the petrol alone', JSON.stringify(F.litreCost([kd(S, 10, 2, {litres: 1.5})], [{from: '2000-01-01', kwh: 1, litre: 8, lost: 10, money: 'lei'}])) === '{"lei":12}')
+ok('a day with a drive without kWh says so in the month too', F.sum([F.sum([kd(S, 10, 2), kd(S, 1, 5, {broken: true})]), F.sum([kd(S, 10, 2)])]).nokwh === 1)
+ok('... a broken drive is left out of the kWh and said', (() => { const s = T.sinceSum([kd(S, 10, 2), kd(S, 1, 5, {broken: true})], {full: 3, base: .5}); return s.nokwh === 1 && s.km === 11 && Math.abs(F.net(s) - 1.8) < 1e-9 && s.split.km === 10 })())
+ok('the odometer says what is missing', T.missing({odo: 1000}, {km: 30}, {odo: 1043}) === '30 of 43 km' && T.missing({odo: 1000}, {km: 42}, {odo: 1043}) === '' && T.missing({odo: 1000}, {km: 0.2}, {odo: 1001}) === '' && T.missing({}, {km: 3}, {odo: 5}) === '', T.missing({odo: 1000}, {km: 30}, {odo: 1043}))
+
+// the charges (3.0). The two real ones of the e-2008: 27 to 63 % over night (15 h 54 min parked) and 35 to 46 % (7 h 07 min); 1 % of its battery is 0.45 kWh; the drives around them are invented
+const PCT = 0.45, night = at(29, 17), noon = at(29, 8), cm = (stop, parked, from, to) => mark('charge', stop, stop - 3000, {2: stop + parked, 4: from, 5: to})
+const dr = (start, secs, soc0, soc1) => ({start, zone: 0, secs, km: 5, soc0, soc1})
+const marked = T.marks(cm(night, 15 * 3600 + 54 * 60, 27, 63) + '\n' + cm(noon, 7 * 3600 + 7 * 60, 35, 46) + '\n' + mark('fuel', noon + 100, noon - 500))
+let cl = T.chargeList(marked, [], [], PCT)
+ok('the charges of the marks, the newest first, a refuelling is none', cl.length === 2 && cl[0].from === 27 && cl[0].to === 63 && cl[0].pct === 36 && cl[1].pct === 11 && cl[0].when === night && cl[0].parked === 57240, cl)
+ok('... as written in the list', JSON.stringify(cl.map(T.chargeRow)) === JSON.stringify([['29 Dec', '27 \u2192 63 %', '+36 %', '\u2248 16.2 kWh', 'parked 15 h 54'], ['29 Dec', '35 \u2192 46 %', '+11 %', '\u2248 5.0 kWh', 'parked 7 h 07']]), cl.map(T.chargeRow))
+ok('the size of the battery unknown: % only, no kWh, no speed', (() => { const r = T.chargeList(marked, [], [], undefined); return r[0].kwh === undefined && T.chargeRow(r[0])[3] === '' && T.chargeSums(r).kwh === undefined && T.chargeSums(r).pct === 47 })())
+// at the cable, the screen awake
+const wire = (start, secs, soc0, soc1) => ({start, secs, soc0, soc1, steps: []})
+cl = T.chargeList(marked, [wire(night + 3600, 6 * 3600, 27, 63)], [], PCT)
+ok('one charge in both files counts once, with its time and kW', cl.length === 2 && cl[0].secs === 6 * 3600 && Math.abs(cl[0].kw - 16.2 / 6) < 1e-9, cl)
+ok('... as written', JSON.stringify(T.chargeRow(cl[0])) === JSON.stringify(['29 Dec', '27 \u2192 63 %', '+36 %', '\u2248 16.2 kWh', '6 h 00 \u00b7 \u2248 2.7 kW']), T.chargeRow(cl[0]))
+cl = T.chargeList(marked, [wire(night + 3600, 3600, 27, 39)], [], PCT)
+ok('half seen: still one charge, parked, and the speed of what was seen', cl.length === 2 && cl[0].secs === undefined && cl[0].part === 12 && cl[0].kw === undefined && T.chargeRow(cl[0])[4] === 'parked 15 h 54 \u00b7 \u2248 5.4 kW for 12 of 36 %', T.chargeRow(cl[0]))
+ok('... 90 % of it is enough for the whole', T.chargeList(marked, [wire(night + 100, 3600, 27, 60)], [], PCT)[0].secs === 3600)
+cl = T.chargeList(marked, [wire(night + 6 * 86400, 600, 80, 82)], [], PCT)
+ok('a charge of 2 % without a mark counts by itself', cl.length === 3 && cl[0].pct === 2 && cl[0].secs === 600 && cl[0].parked === undefined && /^10 min . /.test(T.chargeRow(cl[0])[4]), cl)
+ok('... a line that saw nothing come in is none', T.chargeList(marked, [wire(night + 6 * 86400, 600, 80, 80)], [], PCT).length === 2)
+// before the first mark: from the drives
+const rises = [dr(at(28, 20), 1800, 90, 70), dr(at(27, 9), 1800, 50, 40), dr(at(26, 9), 1800, 52, 50)]
+cl = T.chargeList([], [], rises, PCT)
+ok('no mark yet: the rises between drives, from stop to the next start', cl.length === 1 && cl[0].from === 40 && cl[0].to === 90 && cl[0].when === at(27, 9) + 1800 && cl[0].parked === at(28, 20) - at(27, 9) - 1800, cl)
+ok('... 2 % is none', T.chargeList([], [], [dr(at(28, 20), 1800, 42, 35), dr(at(27, 9), 1800, 50, 40)], PCT).length === 0)
+ok('... a drive after the first mark is not counted again', T.chargeList(marked, [], [dr(noon + 3600 * 40, 1800, 90, 60), dr(noon - 3600 * 5, 1800, 40, 27)], PCT).length === 2)
+ok('... but before the first mark it is', T.chargeList(marked, [], [dr(noon - 3600, 1800, 46, 35), dr(noon - 3600 * 30, 1800, 80, 20)], PCT).length === 3)
+// after the first mark: a charge that the recorder did not note is still found between the drives, unless the car stood only a moment
+const miss = [dr(night + 3600 * 60, 1800, 80, 70), dr(night + 3600 * 50, 1800, 45, 40)]
+cl = T.chargeList(marked, [], miss, PCT)
+ok('a charge that no mark stands for, after the first mark', cl.length === 3 && cl[0].from === 40 && cl[0].to === 80 && cl[0].when === night + 3600 * 50 + 1800, cl)
+ok('... not after a moment: the engine may have done that', T.chargeList(marked, [], [dr(night + 3600 * 50 + 2400, 1800, 80, 70), dr(night + 3600 * 50, 1800, 45, 40)], PCT).length === 2)
+ok('... and a rise that a mark stands for is not counted again', T.chargeList(marked, [], [dr(night + 15 * 3600 + 54 * 60 - 60, 1800, 63, 55), dr(night - 3600, 1800, 40, 27)], PCT).length === 2)
+const later = [dr(night + 3600 * 60, 1800, 80, 70), dr(night + 3600 * 50, 1800, 45, 40)]
+x = T.since('charge', ms, later, {})
+ok('since charge: a newer one that the recorder did not note', x && x.when === night + 3600 * 60 && x.after === 80 && x.list.length === 1, x)
+// months and years
+const nyc = Date.UTC(2026, 11, 31, 10) / 1000, jan = Date.UTC(2027, 0, 1, 8) / 1000
+const many = T.chargeList(T.marks([cm(nyc - 86400 * 40, 3600, 20, 70), cm(nyc, 3600 * 5, 30, 50), cm(jan, 3600 * 3, 40, 80)].join('\n')), [], [], PCT)
+ok('the months of a charge are those of its stop', JSON.stringify(many.map(c => T.monthOf_(c.when))) === JSON.stringify(['2027-01', '2026-12', '2026-11']), many.map(c => T.monthOf_(c.when)))
+const sumsOf = k => T.chargeSums(many.filter(c => T.monthOf_(c.when).indexOf(k) === 0))
+ok('... December', sumsOf('2026-12').n === 1 && sumsOf('2026-12').pct === 20 && Math.abs(sumsOf('2026-12').kwh - 9) < 1e-9)
+ok('... the year 2026 does not hold the January of 2027', sumsOf('2026').n === 2 && sumsOf('2026').pct === 70)
+ok('... an average speed only over the charges whose time is known', (() => { const r = T.chargeSums([{pct: 10, kwh: 4.5, secs: 3600, kw: 4.5}, {pct: 20, kwh: 9}]); return r.n === 2 && r.pct === 30 && Math.abs(r.kw - 4.5) < 1e-9 })())
+ok('... no time known: no speed', T.chargeSums([{pct: 10, kwh: 4.5}]).kw === undefined)
+
 console.log(checks + ' checks, ' + (bad ? bad + ' FAILED' : 'ALL PASSED')); process.exit(bad ? 1 : 0)

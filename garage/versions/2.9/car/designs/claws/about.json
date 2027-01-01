@@ -1,0 +1,6 @@
+{
+    "name": "Claws",
+    "line": "Three light claws on each side: power on the left, battery or tank on the right",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

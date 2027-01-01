@@ -13,13 +13,14 @@ var INFO = {
     "06": {name: "Phone map in the cluster", text: "The phone's own navigation in the instrument cluster: its map, and the next turn on the right.",
            sure: "Unplug the phone first. The map goes away at once and only comes back after a restart of the NAC.", unplug: true},
     "07": {name: "Less in the background", laptop: true, text: "Five programs that only take measurements for the maker do not start. It is switched with the laptop only."},
-    "08": {name: "Rear camera", text: "The camera picture over the whole width of the screen, larger and sharper. Only for cars with one camera at the back, so not for the 508."},
+    "08": {name: "Rear camera", text: "The camera picture over the whole width of the screen, larger and sharper, with its view buttons at the left and more contrast (since nac_unchained 2.2). For one camera at the back and, new, for a front and a rear one, where the picture is stretched. Only one mod can draw the camera."},
     "09": {name: "Themes", text: "Two more colour themes, Sapphire and Cashmere. The car only offers them when its coding allows all eight."},
     "10": {name: "Navi key and music", text: "The Navi key opens Android Auto or CarPlay as you left it, or the phone's map. Held for 2 seconds it opens the car's own navigation, as without a phone. And the phone's music in the instrument cluster: title and artist, with CarPlay also the cover. With Android Auto the source is then called \u201cUSB\u201d. Each setting changes a few bytes in the NAC's own program files; they are put back when it is switched off."},
     "28": {name: "Front and rear camera", again: true, text: "The camera picture over the whole width of the screen, sharper and with more contrast. Pressing the Car key twice opens the front camera. Only for cars with a camera in front and one behind, so not for the e-2008. If it makes trouble it switches itself off, and the car's own picture is back."},
     "29": {name: "Battery over the phone", text: "The battery over Android Auto and CarPlay, at the right: as a card, small, or as a panel. Swipe down from the upper edge at the right to call it, and once more to take it away; it stays as you left it. Needs \u201cPhone on the whole screen\u201d."}
 }
-var NOT_FOR = {"29": ["508-diesel"], "08": ["508", "508-pse", "508-diesel"], "28": ["e2008", "508-diesel"]}       // 08 draws the picture of one rear camera (VisioPark 1), 28 those of a front and a rear one (VisioPark 2)
+var NOT_FOR = {"29": ["508-diesel"], "28": ["e2008", "508-pse", "508-diesel"]}       // 28 those of a front and a rear one (VisioPark 2), 08 (since 2.2) both
+var CAMERAS = ["08", "28"]                  // only one of them on a car, never two
 var WHEN = "A change counts after the next restart of the NAC."
 
 function name(id, mod) {                          // a mod newer than this list: by the name of its folder, "11-lane-colours" -> "11 lane colours"
@@ -28,13 +29,28 @@ function name(id, mod) {                          // a mod newer than this list:
 function text(mod) { return INFO[mod.id] ? INFO[mod.id].text : "This mod is newer than this version of Garage, so Garage only shows it. It is changed with the laptop." }
 function switchable(id) { return !!INFO[id] && !INFO[id].laptop }
 
+// the other camera mod that is on the car (also switched off or only partly there), the one that is switched on first. null: none
+function rival(id, all) {
+    if (CAMERAS.indexOf(id) < 0 || !all) return null
+    var others = all.filter(function(m) { return m.id !== id && CAMERAS.indexOf(m.id) >= 0 && m.mark !== "none" })
+    return others.filter(function(m) { return m.mark === "on" })[0] || others[0] || null
+}
+// what stands in orange below a mod: two camera mods on the car, which only a hand can have put there
+function clash(mod, all) {
+    var other = mod.mark === "none" ? null : rival(mod.id, all)
+    if (!other) return ""
+    return mod.mark !== "on" && other.mark === "on" ? "First switch off \u201c" + name(other.id) + "\u201d" : "Two camera mods are on this car: only one can draw the camera"
+}
+
 // one line below the name: what is not as usual
 function note(mod, car, all) {
     if (mod.mark === "none") {
         if (NOT_FOR[mod.id] && NOT_FOR[mod.id].indexOf(car) >= 0) return "Not for this car"
+        if (all && rival(mod.id, all)) return "Not together with \u201c" + name(rival(mod.id, all).id) + "\u201d"
         if (mod.id === "04" && all.some(function(m) { return m.id === "06" && m.mark !== "none" })) return "Not together with \u201c" + INFO["06"].name + "\u201d"
         return "Not installed. Needs the laptop"
     }
+    if (all && clash(mod, all)) return clash(mod, all)
     if (mod.tripped) return mod.why ? "Switched itself off: " + mod.why : "It stepped aside by itself: something did not work"
     if (mod.by === "recovery") return "Switched off by the recovery, because the NAC did not start properly"
     if (mod.live !== "none" && mod.mark !== mod.live) return (mod.mark === "on" ? "On" : "Off") + " after the next restart of the NAC"
@@ -114,14 +130,18 @@ var ADJUST = {
            {key: "CARPLAY_MAP_DRAG", name: "Move the map of CarPlay", names: ["Off", "On"], values: [0, 1], fresh: true}],
     "03": [{key: "SIDEBARS", name: "Hide the panels at the sides", names: ["Off", "On"], values: [0, 1]},
            {key: "CARPLAY_FULLSCREEN", name: "CarPlay too", names: ["Off", "On"], values: [0, 1]}],
-    "08": [{key: "zoom", name: "Zoom", from: 100, to: 150, step: 5, unit: "%"},
+    "08": [{key: "MENU", name: "Camera buttons", names: ["Left", "Bottom"], values: ["left", "bottom"], fresh: true, word: true},
+           {key: "VIEW", name: "View", names: ["Wide", "Stretched"], values: ["wide", "stretched"], fresh: true, word: true},
+           {key: "CONTRAST", name: "Contrast and colours", from: 0, to: 100, step: 5, unit: "%", fresh: true},
+           {key: "zoom", name: "Zoom", from: 100, to: 150, step: 5, unit: "%"},
            {key: "zoomy", name: "Zoom around this height", from: 0, to: 100, step: 5, unit: "%", start: 50},
            {key: "rcas", name: "Sharper", from: 0, to: 100, step: 5, unit: "%"}],
     "10": [{key: "NAVI_KEY", name: "The Navi key opens, with a phone", names: ["Car", "Map", "Phone"], values: [0, 1, 2], fresh: true},
            {key: "AA_TRACK_TEXT", name: "Android Auto: title and artist", names: ["Off", "On"], values: [0, 1], fresh: true},
            {key: "CARPLAY_TEXT", name: "CarPlay: title and artist", names: ["Off", "On"], values: [0, 1], fresh: true},
            {key: "CARPLAY_COVER", name: "CarPlay: cover, with the title", names: ["Off", "On"], values: [0, 1], fresh: true},
-           {key: "COVER_FRESH", name: "CarPlay: a new cover with each track", names: ["Off", "On"], values: [0, 1], fresh: true}],
+           {key: "COVER_FRESH", name: "CarPlay: a new cover with each track", names: ["Off", "On"], values: [0, 1], fresh: true},
+           {key: "CAR_KEY", name: "Car key held: camera", names: ["Off", "On"], values: [0, 1], fresh: true}],
     "28": [{key: "fullscreen", name: "Whole screen", names: ["Off", "On"], values: [0, 2]},
            {key: "rcas", name: "Sharper", from: 0, to: 100, step: 5, unit: "%"},
            {key: "contrast", name: "Contrast", from: 0, to: 100, step: 5, unit: "%"},
@@ -137,18 +157,39 @@ function cuts(set) { return !!set && !set.SRC_FULL && (set.CROP_FULL !== undefin
 // its layout for each cluster, by the height of the map there: the e-2008's (480 lines) and the 508's (314), out of the author's bases/. route: how much higher the part lies while there is a route
 var CUTS = {480: {inset_bottom: 52, y: 96, route: 34, zoom: 125, density: 120}, 314: {inset_bottom: 12, y: 160, route: 12, zoom: 100, density: 120}}
 function layout(set) { return CUTS[shape(set)] || null }
-function offered(id, set) { return (ADJUST[id] || []).filter(function(p) {
+// what else decides which rows of the camera settings there are: how many cameras the car has (2 or 1, undefined: not known), the screen
+// (7 inches: the camera cannot be laid out anew), and whether mod 28 has the "Car" key
+function context(mod, all, screen) {
+    return {cameras: mod && mod.cameras, small: screen === "7", full: mod && mod.rest ? mod.rest.full : undefined,
+            key28: (all || []).some(function(m) { return m.id === "28" && m.mark === "on" })}
+}
+function offered(id, set, ctx) { return (ADJUST[id] || []).filter(function(p) {
+    var c = ctx || {}
     if (id === "06" && (p.key === "y" || p.key === "zoom") && cuts(set) && !(layout(set) && numbers(set.CROP_FULL))) return false
+    if (id === "08" && (p.key === "MENU" || p.key === "VIEW") && (c.small || c.full === "0")) return false
+    if (id === "08" && p.key === "VIEW" && c.cameras === 2) return false              // it does nothing there
+    if (id === "10" && p.key === "CAR_KEY" && (c.cameras === 1 || (c.key28 && String(set && set.CAR_KEY) !== "1"))) return false     // off is always allowed
     return !p.fresh || (set && set[p.key] !== undefined && set[p.key] !== "") }) }
+// behind the name of a row that fits one kind of car only, while nobody knows which kind this is
+function label(p, ctx) {
+    var c = ctx || {}
+    return p.name + (c.cameras === undefined && p.key === "VIEW" ? " (one camera)" : c.cameras === undefined && p.key === "CAR_KEY" ? " (two cameras)" : "")
+}
+// the words at the left, where the settings of mod 08 are changed
+function explain(mod, ctx) {
+    if (mod.id !== "08" || !offered("08", mod.set, ctx).some(function(p) { return p.key === "MENU" })) return text(mod)
+    return "Left: the picture is as high as the screen. Bottom: wider, but not as high." +
+        (ctx.cameras === 2 ? " The picture is stretched." : " Wide: you see more to the sides. Stretched: the factory picture, pulled wide.")
+}
 function others(mod) {                            // [[KEY, VALUE], ...]: every other setting of the mod, only to be read
     var list = [], shown = {SRC_FULL: 1, CROP_FULL: 1, CROP_FULL_ROUTE: 1}
-    offered(mod.id, mod.set).forEach(function(p) { shown[p.key] = 1 })
+    ;(ADJUST[mod.id] || []).forEach(function(p) { shown[p.key] = 1 })
     ;[mod.set, mod.rest].forEach(function(all) { for (var k in all || {}) if (!shown[k]) list.push([k, all[k]]) })
     return list
 }
 // as the mods' author ships them; 06 depends on the cluster: 354 lines are to be seen in the 508's (Cirocco), 480 in the e-2008's (Visteon).
 // On the Cirocco the car then sits on the lower edge: there it is the height that owners of a 508 recommend for Google Maps, as tools/nac-mods/mods.py installs it
-function standard(id, set) {
+function standard(id, set, ctx) {
     if (id === "06") {
         var tall = Number(set.FULL_HEIGHT) >= 440, own = cuts(set) ? layout(set) : null
         var six = {inset_bottom: tall ? 8 : 60, y: tall ? 0 : 80, zoom: 100, density: 130, theme: 2, TURNS: 17, CARPLAY_CLUSTER_FPS: 15}
@@ -156,10 +197,14 @@ function standard(id, set) {
         offered(id, set).forEach(function(p) { if (p.fresh) six[p.key] = 1 })
         return six
     }
-    if (id === "08") return {zoom: 100, rcas: 0}      // the height it zooms around has no known standard
+    if (id === "08") {                                // the height it zooms around has no known standard
+        var eight = {zoom: 100, rcas: 0}, most = {MENU: "left", VIEW: "wide", CONTRAST: 100}
+        offered(id, set, ctx).forEach(function(p) { if (p.fresh) eight[p.key] = most[p.key] })
+        return eight
+    }
     if (id === "28") return {fullscreen: 2, rcas: 70, contrast: 90, vibrance: 85, black: 12, denoise: 0, double_click_camera: 1}
     var s = {}
-    offered(id, set).forEach(function(p) { s[p.key] = p.key === "NAVI_KEY" ? 2 : 1 })
+    offered(id, set, ctx).forEach(function(p) { if (!(p.key === "CAR_KEY" && ctx && ctx.key28)) s[p.key] = p.key === "NAVI_KEY" ? 2 : 1 })
     return s
 }
 function shape(set) {
@@ -174,9 +219,9 @@ function part(values, set) {                      // up/down and zoom -> the par
     var x = Math.round((800 - w) / 2 / 8) * 8, y = Math.max(0, Math.min(480 - h, 280, Math.round(values.y / 2) * 2))
     return [x, y, w, h]
 }
-function values(id, set) {                        // from the mod's own words to the page's sliders; a missing one is undefined
+function values(id, set, ctx) {                   // from the mod's own words to the page's sliders; a missing one is undefined, and so is a number that is none
     var v = {}
-    offered(id, set).forEach(function(p) { if (set[p.key] !== undefined && set[p.key] !== "") v[p.key] = Number(set[p.key]) })
+    offered(id, set, ctx).forEach(function(p) { if (set[p.key] !== undefined && set[p.key] !== "" && (p.word || !isNaN(Number(set[p.key])))) v[p.key] = p.word ? String(set[p.key]) : Number(set[p.key]) })
     var r = id === "06" ? numbers(set.SRC_FULL || (layout(set) && set.CROP_FULL)) : null
     if (r) {
         v.y = r[1]; v.zoom = Math.max(100, Math.min(190, Math.round(80000 / r[2] / 5) * 5))
@@ -184,13 +229,13 @@ function values(id, set) {                        // from the mod's own words to
     if (id === "08") { if (v.zoom === undefined) v.zoom = 100; if (v.rcas === undefined) v.rcas = 0 }
     return v
 }
-function changes(id, now, before, set) {          // the words for the helper: only what is different, "" when nothing is
+function changes(id, now, before, set, ctx) {     // the words for the helper: only what is different, "" when nothing is
     var words = []
     if (id === "06" && (now.y !== before.y || now.zoom !== before.zoom)) {
         var r = part(now, set)
         words.push(cuts(set) ? "CUT=" + r.concat(Math.max(0, r[1] - layout(set).route)).join(",") : "SRC_FULL=" + r.join(","))
     }
-    offered(id, set).forEach(function(p) {
+    offered(id, set, ctx).forEach(function(p) {
         if (id === "06" && (p.key === "y" || p.key === "zoom")) return
         if (now[p.key] !== undefined && now[p.key] !== before[p.key]) words.push(p.key + "=" + now[p.key])
     })

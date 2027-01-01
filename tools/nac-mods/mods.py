@@ -7,8 +7,8 @@
   install [RELEASE] [+NN ...] [-NN ...]
                        3. the same mods again, out of ONE release (the newest one kept here), with your settings. "+10" adds mod 10,
                           also later: what is there already stays as it is. "-10" leaves mod 10 out: for a way back to how it was
-                          before that mod. Then: restart the NAC
-  off NN | on NN       one mod off or on without removing it, as the switch in Garage does it. For a mod of our own (28) that has switched itself
+                          before that mod. Then: restart the NAC. Of the camera mods 08 and 28 only one can be on a car
+  off NN | on NN       one mod off or on without removing it, as the switch in Garage does it. For a mod of our own (28, 30) that has switched itself
                        off, "on" is a new try. Then: restart the NAC
   map [NUMBER]         how high the phone's map sits on the instrument cluster (mod 06): 0 to 100, a larger number moves it up. Without a
                        number it only says what is set. No restart: unplug the phone and plug it in again
@@ -18,9 +18,10 @@
   list                 which mods are on the NAC, in one line each for the installer window                                         (changes nothing)
   keep                 takes the present state of the folder nac_unchained as a new release (after a "git pull"). Only on this PC
 
-Our own mods lie in tools\\nac-mods\\own and go with every release (28: the camera of the 508; 29: battery, range and
-outside temperature in the corner of Android Auto and CarPlay, for both cars, needs mod 03 and Garage 2.4).
-CAR is 508 or e2008. The way back to an older release: remove, restart, install OLDER -10 -29 restart. What was on the car last:
+Our own mods lie in tools\\nac-mods\\own and go with every release (28: the camera of a car with two cameras, front and rear; 29: battery, range and
+outside temperature in the corner of Android Auto and CarPlay, for both cars, needs mod 03 and Garage 2.4). Since nac_unchained 2.2 mod 08 draws the camera of both kinds of car:
+"install +28" leaves 08 out, "install +08" leaves 28 out.
+CAR is 508 or e2008. The way back to an older release: remove, restart, install OLDER -10 -29 (e2008: also +08), restart. What was on the car last:
 243e08b on the 508, 1e07ce8 on the e-2008. The kept releases are in tools\\nac-mods\\releases.
 All of it needs the car parked and the phone unplugged; "remove" and "install" also a backup that is not older than 14 days."""
 import datetime
@@ -54,8 +55,10 @@ OWNS = [OWN] if 'MODS_TEST_OWN' in os.environ else [OWN, HERE.parents[1]/'vp2-ca
 P = '/var/temp/NAC_UNCHAINED'
 N = '/opt/nac-unchained'
 F = N+'/features'
-CAMERA = {'08': 'e2008', '28': '508'}                          # whose camera a mod draws: 08 one at the back (VisioPark 1), 28 a front and a rear one (VisioPark 2)
-INSTEAD = {}                                                    # mods of which the one that is added takes the place of the other: none here
+CAMS = ('08', '28')                                        # the camera mods: only one of them on a car. The one that is added takes the place of the others
+CAMERA = {}                                                     # whose camera a mod of one car draws: none here
+CARS_CAMERAS = {'508': 2, 'e2008': 1}                           # one at the back (VisioPark 1) or a front and a rear one (VisioPark 2); any other car is asked (car_info)
+CAMERA_FW = '44.07.33.32'                                       # our mod 28 is made for this firmware only
 BASE = {'508': ('cirocco-508', 'cirocco'), 'e2008': ('visteon-2008', 'visteon')}      # which instrument cluster, for mod 06: since 2.0 there is a base for each car, before one for each maker
 CLUSTERS = {'508-pse': BASE['508'], '508-diesel': BASE['508']}
 LAYOUT = re.compile(r'(CARPLAY_)?(PICTURE|CROP_[A-Z_]+)|SRC_[A-Z]+|FULL_HEIGHT|SIZE_[A-Z]+|EXTRA')      # mod 06: how the maps are laid out. Since 2.0 in another way
@@ -75,6 +78,30 @@ def releases():
     """newest first: [(name, when), ...]"""
     found = [(f.name, (f/'RELEASE').read_text(encoding='utf-8').split()[1]) for f in RELEASES.iterdir() if (f/'RELEASE').exists()] if RELEASES.is_dir() else []
     return sorted(found, key=lambda r: r[1], reverse=True)
+
+
+def known_entry(release):
+    """what known.json says about a release, {} if nothing"""
+    if not KNOWN.exists():
+        return {}
+    k = json.loads(KNOWN.read_text(encoding='utf-8'))
+    return next((x for x in [k, *k.get('older', [])] if x['release'] == release), {})
+
+
+def all_releases():
+    """releases() and those that known.json knows and this PC does not keep: a car may still have one of them"""
+    here = releases()
+    if not KNOWN.exists():
+        return here
+    k = json.loads(KNOWN.read_text(encoding='utf-8'))
+    more = [(x['release'], x['when']) for x in k.get('older', []) if x['release'] not in dict(here)]
+    return sorted(here+more, key=lambda r: r[1], reverse=True)
+
+
+def fetched():
+    """the release that known.json names, or a newer one, is on this PC"""
+    k = json.loads(KNOWN.read_text(encoding='utf-8')) if KNOWN.exists() else {}
+    return bool(releases()) and releases()[0][1] >= k.get('when', '')
 
 
 def own(n):
@@ -97,7 +124,7 @@ def plain(data):
 def release_of(n, script):
     """the releases that have exactly this feature-apply.sh"""
     same = []
-    for name, _ in releases():
+    for name, _ in all_releases():
         if mark_of(name, n) == hashlib.md5(plain(script)).hexdigest():
             same.append(name)
     return same
@@ -105,11 +132,9 @@ def release_of(n, script):
 
 def mark_of(release, n):
     """the md5 of this release's feature-apply.sh: opened on this PC, or, where it is packed and cannot be opened, out of known.json"""
-    d = folder_of(release, n)
-    if d and (d/'pack.bin').exists() and not (OPENED/release/d.name/'payload/feature-apply.sh').exists() and KNOWN.exists():
-        k = json.loads(KNOWN.read_text(encoding='utf-8'))
-        if k['release'] == release:
-            return k['scripts'].get(n)
+    d, k = folder_of(release, n), known_entry(release)
+    if k and not own(n) and (not d or (d/'pack.bin').exists() and not (OPENED/release/d.name/'payload/feature-apply.sh').exists()):
+        return k['scripts'].get(n)
     script = script_of(release, n)
     return None if script is None else hashlib.md5(script).hexdigest()
 
@@ -289,8 +314,24 @@ def look(car):
     for n, mod in mods.items():
         mod['release'] = release_of(n, mod['script'])
         like = mod['release'][0] if mod['release'] else releases()[0][0] if own(n) else None              # an older version of our own: compared with the one on this PC
+        if like and not folder_of(like, n):                      # a release that is only known from known.json: compared with the newest one here
+            like = releases()[0][0] if releases() else None
         mod['changed'] = differences(mod['config'], standard(like, n, car)) if like else None
     return mods, out
+
+
+def car_info(car):
+    """{'cameras': 1 | 2 | None, 'screen': its width | None, 'firmware': '44.07.33.32' | ''}: only read. How many cameras, as the author's own
+    installer finds it: the camera program has libVP1.so or libVP2.so loaded"""
+    cmd = ("p=$(systemctl show --no-pager -p MainPID ovip-parking-aid.service 2>/dev/null | sed -n 's/^MainPID=//p'); c=none; "
+           "case $p in ''|0|*[!0-9]*) ;; *) if grep -q '/libVP2\\.so' /proc/$p/maps 2>/dev/null; then c=2; elif grep -q '/libVP1\\.so' /proc/$p/maps 2>/dev/null; then c=1; fi ;; esac; "
+           "echo \"CAMERAS $c\"; echo \"SCREEN $(cut -d, -f1 /sys/class/graphics/fb0/virtual_size 2>/dev/null)\"; sed -n 's/^BUILD_ID=/BUILD /p' /etc/os-release; exit 0")
+    code, out = G.ssh(car, G.right_nac(car)+cmd)
+    G.told(car, code, b'')
+    text = out.decode('utf-8', 'replace')
+    cameras, screen, build = (re.search(x, text, re.M) for x in (r'^CAMERAS ([12])\b', r'^SCREEN (\d+)', r'^BUILD (.*)$'))
+    firmware = re.sub(r'[^0-9.]', '', (build[1].split('NAC_SOC_SYS_')+[''])[1].split('_')[0]) if build else ''
+    return {'cameras': int(cameras[1]) if cameras else CARS_CAMERAS.get(car), 'screen': int(screen[1]) if screen else None, 'firmware': firmware}
 
 
 def said(changed):
@@ -304,7 +345,7 @@ def said_of(mod):
 def common(mods):
     """releases that all of these belong to (our own mods go with every one)"""
     all_ = [set(m['release']) for n, m in mods.items() if not own(n)]
-    return [r for r, _ in releases() if mods and all(r in s for s in all_)]
+    return [r for r, _ in all_releases() if mods and all(r in s for s in all_)]
 
 
 def origin(n, mod):
@@ -529,9 +570,13 @@ def list_(car):
     mods, _ = look(car)
     f = memory(car)
     kept = json.loads(f.read_text(encoding='utf-8')) if f.exists() else {}
+    info = car_info(car)
     print('ON '+' '.join(sorted(mods)))
     print('OF '+(common(mods)[0] if mods and common(mods) else '-'))
     print('KEPT '+' '.join(sorted(kept.get('mods', {}))))
+    print(f"CAMERAS {info['cameras'] or '?'}")
+    print(f"SCREEN {info['screen'] or '?'}")
+    print(f"FIRMWARE {info['firmware'] or '?'}")
 
 
 # ---- the commands ----
@@ -591,46 +636,62 @@ def install(car, *more):
     add = [w[1:] for w in more if re.fullmatch(r'\+\d\d', w)]
     out = [w[1:] for w in more if re.fullmatch(r'-\d\d', w)]
     want = [w for w in more if w[:1] not in '+-']
-    if INSTEAD and set(INSTEAD) <= set(add):
-        stop('Only one of 08 and 30 can draw the camera. Nothing was changed.')
+    if len(set(add) & set(CAMS)) > 1:
+        stop('Only one mod can draw the camera: 08 or 28. Say which one. Nothing was changed.')
     if len(want) > 1 or len(add)+len(out)+len(want) != len(more) or set(add) & set(out) or any(w not in names for w in want):
         stop(f'Like this: mods.cmd {car} install    or    mods.cmd {car} install {names[-1]}    or    mods.cmd {car} install +10\nReleases on this PC: {", ".join(names)}')
-    out += [INSTEAD[n] for n in add if n in INSTEAD and INSTEAD[n] not in out]
+    out += [x for n in add if n in CAMS for x in CAMS if x != n and x not in out]
     release = want[0] if want else names[0]
     if '28' in add or '28' in kept['mods']:
         camera()
     there = [n for n in kept['asked'][1:] if kept['asked'][0] == release] if kept.get('done') else []      # what the last complete installation has brought: also what was added by "+NN"
-    out += [INSTEAD[n] for n in there if n in INSTEAD and n not in out and INSTEAD[n] in kept['mods'] and INSTEAD[n] not in out]      # the camera that was changed the last time stays changed
+    out += [x for n in there if n in CAMS for x in CAMS if x != n and x in kept['mods'] and x not in out]      # the camera that was changed the last time stays changed
     ids = sorted(n for n in {*(n for n in [*kept['mods'], *there] if folder_of(release, n)), *add} if fits(release, n) and n not in out)
     if any(not fits(release, n) for n in add):
         stop(f'Mod {" ".join(n for n in add if not fits(release, n))} needs a newer release than {release}. Nothing was changed.')
     dropped = [n for n in kept['mods'] if n not in ids and n not in out]
-    now = look(car)[0] if out or any(own(n) for n in add) or set(INSTEAD) & set(ids) else {}
+    now = look(car)[0] if out or any(own(n) for n in add) or set(CAMS) & set(ids) else {}
     over = [n for n in add if own(n) and n in now and (now[n]['tripped'] or not now[n]['release'])]      # its installer goes over it: the version of this PC, or a new try
     if {'04', '06'} <= set(ids) or car in BASE and any(CAMERA.get(n, car) != car for n in ids):
-        stop('04 and 06 are never installed together. 08 is not for the 508, and 28 is only for the 508. Nothing was changed.')
-    if '28' in ids and '08' in ids:
-        stop('Only one mod can draw the camera: 08 for one rear camera (VisioPark 1), 28 for a front and a rear one (VisioPark 2). Nothing was changed.')
+        stop('04 and 06 are never installed together. Nothing was changed.')
     for n, other in NEEDS.items():
         if n in ids and other not in ids:
             stop(f'Mod {n} needs mod {other}, and that one would not be there. Nothing was changed.')
+    cams = [n for n in ids if n in CAMS]
+    if len(cams) > 1:
+        stop('Only one mod can draw the camera. Two were there or were tried: say which one you want, +08 or +28. Nothing was changed.')
+    other = next((x for x in CAMS if x in now and cams and x != cams[0]), None)     # also one that is only partly there, after an installation that broke off, or switched off
+    if other:
+        stop(f'Mod {other} is on this NAC, and only one mod can draw the camera: never {cams[0]} and {other} together. First remove the old mods and restart: mods.cmd {car} remove. Nothing was changed.')
+    info = car_info(car) if set(ids) & set(CAMS) or '10' in ids else {}
+    two = info.get('cameras')
+    if '28' in ids and two == 1:
+        stop('Mod 28 is for a car with two cameras, front and rear. This one has one camera: take 08. Nothing was changed.')
+    if '28' in ids and info.get('firmware') not in (None, '', CAMERA_FW):
+        stop(f"Mod 28 is made for firmware {CAMERA_FW} only; this car has {info['firmware']}. Take 08. Nothing was changed.")
+    if '08' in ids and two == 2 and 'TWO_CAMERAS' not in values(standard(release, '08', car)):
+        stop(f'Mod 08 of release {release} draws one camera only. nac_unchained 2.2 draws two: first, with the internet on, mods.cmd fetch. Nothing was changed.')
+    if '08' in ids and two == 2 and info.get('screen') in (800, 1280):
+        stop('On a car with two cameras mod 08 needs a screen 1920 wide: its installer would install nothing on this one. Nothing was changed.')
     if set(out) & set(now):                                      # leaving out is not taking away
         stop(f'Mod {" ".join(sorted(set(out) & set(now)))} is on this NAC, and "-" does not take a mod away. Either all of them first: mods.cmd {car} remove. Or only switch it off: mods.cmd {car} off {min(set(out) & set(now))}. Nothing was changed.')
-    if INSTEAD and set(INSTEAD) <= set(ids):
-        stop('Both 08 and 30 were there or were tried. Say which camera you want: +08 or +30. Nothing was changed.')
-    both = [INSTEAD[n] for n in ids if INSTEAD.get(n) in now]     # also one that is only partly there, after an installation that broke off
-    if both:
-        stop(f'Mod {both[0]} is on this NAC, and only one of 08 and 30 can draw the camera. First all of them: mods.cmd {car} remove, and a restart. Nothing was changed.')
+    key = '0' if '28' in ids else '1' if '08' in ids and two == 2 else None       # 28 listens to the key pressed twice, mod 10 to the key held
     restore, lines = {}, []
+    if key and '10' in ids and '10' in now and '10' not in add and (key == '0' or '08' not in now) and values(now['10']['config']).get('CAR_KEY', key) != key:
+        over = [*over, '10']
     for n in ids:
         if n in over:
+            if n == '10' and key and (key == '0' or '08' not in now) and values(now[n]['config']).get('CAR_KEY', key) != key:
+                restore[n+'.config'] = with_settings(now[n]['config'], {'CAR_KEY': key})[0].encode('utf-8')
+                lines.append(f"  {n}: once more, with the settings it has on the NAC, and the Car key {'held no more: 28 has it, pressed twice' if key == '0' else 'held: the camera (two cameras)'}")
+                continue
             lines.append(f"  {n}: {'has switched itself off: a new try' if now[n]['tripped'] else 'the version of this PC over the one that is there'}, with the settings it has on the NAC")
             continue
         if n in there and n not in kept['mods'] and (n not in add or n in now):
             lines.append(f'  {n}: stays as it is')
             continue
         first, why = chosen_for(release, n, car)
-        old = kept['mods'].get(n) or (last_time(car, n) if n in INSTEAD else None) or {'off': False, 'changed': first, 'new': True}
+        old = kept['mods'].get(n) or (last_time(car, n) if n in CAMS else None) or {'off': False, 'changed': first, 'new': True}
         mine, left = moved(car, release, old) if n == '06' else (old['changed'], {})
         want_ = raised(car, release, mine) if n == '06' else mine
         if old['off']:
@@ -650,6 +711,11 @@ def install(car, *more):
                          +(' (what owners of a 508 recommend)' if chosen(car) == MAP.get(car) else ' (what you had set)'))
         if lost:
             lines.append(f'      This release has no place for: {", ".join(lost)}')
+        if n == '10' and key and (key == '0' or old.get('new') or '08' not in kept['mods']):
+            text = restore.get(n+'.config', standard(release, n, car).encode('utf-8')).decode('utf-8')
+            if values(text).get('CAR_KEY', key) != key:
+                restore[n+'.config'] = with_settings(text, {'CAR_KEY': key})[0].encode('utf-8')
+                lines.append(f"      the Car key {'held does nothing: 28 has the key, pressed twice' if key == '0' else 'held: the camera (two cameras)'}")
     print('\n'.join(lines))
     if out:
         print(f'  left out, as you want it: {", ".join(sorted(set(out)))}')
@@ -680,6 +746,13 @@ def switch(car, to, *which):
     if (to == 'off') == m['off'] and not again:
         print(f"\n{m['place']} is {to} already. Nothing was changed.")
         return
+    if to == 'on' and n in CAMS:
+        other = next((x for x in CAMS if x != n and x in mods and not mods[x]['off']), None)
+        if other:
+            stop(f"{mods[other]['place']} is on, and only one mod can draw the camera. First: mods.cmd {car} off {other}. Nothing was changed.")
+    if to == 'on' and n in ('10', '28') and '10' in mods and '28' in mods and not mods['28' if n == '10' else '10']['off'] \
+            and values(mods['10']['config']).get('CAR_KEY') == '1' and 'double_click_camera=1' in mods['28']['config']:
+        stop('The Car key held (mod 10) and pressed twice (mod 28) are not to be on together. In Garage, Mods > Adjust: switch one of the two off. Nothing was changed.')
     without = [mods[x]['place'] for x, other in NEEDS.items() if other == n and x in mods and not mods[x]['off']]
     if to == 'off' and without:
         print(f"\n{' and '.join(without)} needs {m['place']}: it will show nothing until that is on again.")

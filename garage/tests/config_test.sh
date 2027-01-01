@@ -28,5 +28,5 @@ for x in "car 208" "massage yes" "carline 37" "carline 035" "cold_oil 100" "sett
 done
 ok "nothing changed by those" "$(cat "$G/garage.conf")" "$before"
 echo "100 moves" >"$T/motion"; ok "not while driving" "$(ask "massage off")" 1
-rm "$T/motion"; sed -i.old 's/^settings=on/settings=off/' "$G/garage.conf"; ok "only with the part Settings" "$(ask "massage off")" 1
+rm "$T/motion"; : # the page Settings is always there since 3.0
 [ $bad = 0 ] && echo "$n checks, ALL PASSED" || { echo "$n checks, some FAILED"; exit 1; }

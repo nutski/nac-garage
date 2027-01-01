@@ -527,6 +527,19 @@ def part6(nac):
     code, said = nac.say('data')
     ok('data: a paper that is not on the NAC any more stays beside', (code, [f.read_text().splitlines() for f in pc.glob('papers-before-*.txt')], (pc/'papers.txt').read_text().splitlines()), (0, [two], two[1:]))
 
+    # charges and refuellings (3.0): a list, kept and put back line by line, in the order of their time; since.txt and ignition.txt are only how things were a moment ago
+    head_m = '# kind;time of the stop'
+    mark = lambda kind, when: f'{kind};{when};{when+100};12.0;10;60;{when-500};4.00;500;400;0.500;0.100;0.000;0.000;0;0;0.00;4.00;0;0;0;0;0.000'
+    (on/'marks.csv').write_text('\n'.join([head_m, mark('fuel', 1795600000), mark('charge', 1795700000)])+'\n', newline='\n')
+    (on/'since.txt').write_text('one\n', newline='\n'); (on/'ignition.txt').write_text('one\n', newline='\n'); nac.say('data')
+    (on/'since.txt').write_text('two\n', newline='\n'); (on/'ignition.txt').write_text('two\n', newline='\n'); nac.say('data')
+    ok('since.txt and ignition.txt: no copies from before', sorted(f.name for f in pc.glob('*ignition*'))+sorted(f.name for f in pc.glob('since*')), ['ignition.txt', 'since.txt'])
+    (on/'marks.csv').write_text('\n'.join([head_m, mark('charge', 1795800000)])+'\n', newline='\n')
+    nac.say('data')
+    ok('marks: the older ones stay on the PC beside', [f.read_text().splitlines()[1:] for f in pc.glob('marks-before-*.csv')], [[mark('fuel', 1795600000), mark('charge', 1795700000)]])
+    code, said = nac.say('data', 'back')
+    ok('marks: put back, in the order of their time', (code, nac.text(on/'marks.csv').splitlines()), (0, [head_m, mark('fuel', 1795600000), mark('charge', 1795700000), mark('charge', 1795800000)]))
+
     # what the reader has learned is not a list: any change keeps the copy from before (2.8)
     (on/'energy.txt').write_text('learned one\n', newline='\n'); nac.say('data')
     nac.say('data')

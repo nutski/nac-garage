@@ -1,0 +1,6 @@
+{
+    "name": "GTI 1984",
+    "line": "Black dash, red stripe, orange needles: a hot hatch of the eighties",
+    "version": "1",
+    "cars": ["petrol", "diesel", "hybrid", "electric"]
+}

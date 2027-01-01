@@ -129,7 +129,7 @@ Item {
         fuel ? [has.fuel, F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : has.engine ? ["Electric", F.unit(F.electric(d), 0, "%")] : [F.label("kWh per 100 km"), d.moved ? F.perText(d) : F.NONE],
         fuel ? ["Coolant", F.unit(F.value(car, 403), 0, "\u00b0C")] : has.both && d.moved && F.allElectric(d) ? [F.label("kWh per 100 km"), F.perText(d)] : has.engine ? ["Petrol", F.unit(d.litres, d.litres < 1 ? 2 : 1, "l")] : ["Heating so far", full === undefined || d.gauge === undefined ? F.NONE : F.about(full * d.gauge / 100, full * d.gauge < 100 ? 2 : 1, "kWh")],
         fuel ? ["Engine starts", d.starts === undefined ? F.NONE : String(d.starts)] : has.both ? ["Without petrol", past && past.free ? T.freeText(past.free) : F.NONE] : live.cell !== undefined ? ["Battery", F.about(live.cell, 0, "\u00b0C")] : null,
-        live.height !== undefined ? ["Height", F.unit(live.height, 0, "m")] : null,
+        live.height !== undefined && F.hillsShown() ? ["Height", F.unit(live.height, 0, "m")] : null,
         ["Outside", F.unit(live.temp, 0, "\u00b0C")],
         cost ? ["Cost, about", cost] : null
     ].filter(function(x) { return x })
