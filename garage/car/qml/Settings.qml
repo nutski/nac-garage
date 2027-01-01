@@ -121,7 +121,7 @@ Page {
         tabs: [
             Tab { name: "Prices"; showTabButton: page.has.known; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: prices },
             Tab { name: "Garage"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: own },
-            Tab { name: "Pages"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: parts }
+            Tab { name: "Pages"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: parts },
             Tab { name: "Config"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: ConfigTab { page_: page } }
         ]
     }
