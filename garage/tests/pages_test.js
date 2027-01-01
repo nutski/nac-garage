@@ -115,7 +115,7 @@ ok("the 508 diesel", [diesel.name, diesel.kind, diesel.fuelOnly, diesel.battery,
 ok("either motor drives", [F.motoring({motor: 0, motor2: 1}), F.motoring({motor: 1}), F.motoring({motor: 2, motor2: 2}), F.motorSaid({motor2: 0}), F.motorSaid({})], [true, true, false, true, false])
 ok("nobody knows: nothing at all, also not the 508's massage", [has({car: "508", powertrain: "electric"}), has({}), Car.NOTHING.name], ["", "", "Car not known"])
 // no page may decide it by itself again. (Mods.js and its list ask for the car's name because of the camera mod: equipment, not powertrain.)
-const own = fs.readdirSync(qml).filter(f => /\.(qml|js)$/.test(f) && !["Car.js", "Fields.js", "Mods.js", "ModsList.qml"].includes(f)).filter(f => /e2008|"508"|conf\.car\b|powertrain/.test(fs.readFileSync(path.join(qml, f), "utf8").replace(/live\.powertrain/g, "")))          // live.powertrain: what the recorder has decided, by the same rule
+const own = fs.readdirSync(qml).filter(f => /\.(qml|js)$/.test(f) && !["Car.js", "Fields.js", "Mods.js", "ModsList.qml", "ConfigTab.qml"].includes(f)).filter(f => /e2008|"508"|conf\.car\b|powertrain/.test(fs.readFileSync(path.join(qml, f), "utf8").replace(/live\.powertrain/g, "")))          // live.powertrain: what the recorder has decided, by the same rule
 ok("only Car.js asks for the car", own, [])
 // an element's id hides a property or function of the same name in the same file, without any message
 const hidden = []

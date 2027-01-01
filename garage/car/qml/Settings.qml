@@ -106,7 +106,8 @@ Page {
         onCurrentIndexChanged: { if (wait.running) { wait.stop(); tab.save() } if (later.running) { later.stop(); tab.saveLimit() } }
         tabs: [
             Tab { name: "Prices"; showTabButton: page.has.known; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: prices },
-            Tab { name: "Garage"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: own }
+            Tab { name: "Garage"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: own },
+            Tab { name: "Config"; unloadContentWhenHidden: true; asynchronousLoading: false; enableTransitions: false; contentComponent: ConfigTab { page_: page } }
         ]
     }
     onHasChanged: if (garage && !has.known) tabs.switchToTab(1)          // without a known car there is nothing to have a price

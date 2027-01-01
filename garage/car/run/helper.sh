@@ -7,6 +7,7 @@
 #                                  mod NN on|off | adjust NN KEY=VALUE ... | before NN            the mods of nac_unchained
 #                                  keep | undo                                                    the question after the restart
 #                                  massage driver|passenger                                       opens the car's own massage screen of that seat (garage-seat)
+#                                  config KEY VALUE                                               one line of garage.conf (car, massage, rear, carline, the parts)
 #   marks LIST ... | apply         the old state back: first the marks and the settings (garage.sh start), then the mods' own scripts
 #                                  (guard, when the NAC has started). LIST: changing (cut off in the middle), pending (made, waiting for
 #                                  a restart), asking (the page asked "keep it?", and nobody said yes)
@@ -155,6 +156,32 @@ design() {                                      # NAME: this one opens together 
     [ "$1" != live ] || { say "the page Live opens together with Garage"; answer 1 "Garage opens with the page Live."; }
     say "the design $1 opens together with Garage"
     answer 1 "It opens together with Garage from now on."
+}
+
+config() {                                      # KEY VALUE: one line of garage.conf, from the tab Config. Only these keys and words
+    part settings; [ $# = 2 ] || refuse "Not a setting."
+    v=$2
+    case $1 in
+        car) case $v in 508|508-pse) kind=hybrid ;; 508-diesel) kind=diesel ;; e2008) kind=electric ;; *) refuse "Which car?" ;; esac ;;
+        massage|rear) case $v in auto|on|off) ;; *) refuse "Auto, on or off?" ;; esac ;;
+        massage_seats) case $v in driver|passenger|both) ;; *) refuse "Which seat?" ;; esac ;;
+        carline) case $v in auto) v= ;; *) number "$v" 1 36 || refuse "Not a picture number." ;; esac ;;
+        cold_oil) number "$v" 0 90 || refuse "Not a temperature." ;;
+        sport|papers|break|designs|switches|adjust) case $v in on|off) ;; *) refuse "On or off?" ;; esac ;;
+        *) refuse "This setting is not changed from the screen." ;;
+    esac
+    stands; [ $? != 1 ] || refuse "Only while the car stands."
+    old=$(tr -d '\r' <"$G/garage.conf") && [ -n "$old" ] || refuse "The settings could not be read. Nothing was changed."
+    new=$(printf '%s\n' "$old" | with_line "$1" "$v") || new=
+    [ "$1" != car ] || new=$(printf '%s\n' "$new" | with_line powertrain $kind | with_line like "") || new=      # they must fit the car
+    [ -n "$new" ] && put "$G/garage.conf" "$new" || refuse "It could not be saved (no room?)."
+    say "garage.conf: $1=$v"
+    case $1 in
+        adjust) show ;;                          # the page Mods reads what can be adjusted out of this list
+        car|designs) echo "$1" >"$T/restart"     # the recorder and its helpers read these when they start; /tmp is empty after a restart
+            answer 1 "Saved. Restart the NAC to show all of it." ;;
+    esac
+    answer 1 "Saved."
 }
 
 # ---- papers: inspection, insurance, vignettes, own reminders. DATA/papers.txt, one line a paper, twelve at most (car/qml/Dates.js reads it) ----
@@ -517,7 +544,7 @@ case $1 in
         [ "$x" = end ] || refuse "Not understood."
         set -- $words
         case $what in
-            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage) $what "$@" ;;
+            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage|config) $what "$@" ;;
             keep) rm -f "$S/asking" "$T/ask"; flush "$S"; say "change kept"; answer 1 "Kept." ;;
             told) rm -f "$S/news"; flush "$S"; answer 1 "Told." ;;          # the start page has shown what is in it
             *) refuse "Not understood." ;;
@@ -530,5 +557,5 @@ case $1 in
         read -r ids <"$T/undo"; rm -f "$T/undo"
         for n in $ids; do apply "$n" || say "mod $n reports: $why"; at_once "$n" "$(state)"; done
         show ;;
-    *) sed -n '2,17p' "$0"; exit 2 ;;
+    *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
