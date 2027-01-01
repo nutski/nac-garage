@@ -3,6 +3,7 @@
 import QtQuick 2.0
 import QtQuick 2.0 as Quick
 import UiKit 1.0
+import "Car.js" as Car
 
 Item {
     id: tab
@@ -21,7 +22,7 @@ Item {
         {key: "massage", name: "Massage tiles", note: "AUTO: as the car's coding says", names: ["AUTO", "ON", "OFF"], values: ["auto", "on", "off"]},
         {key: "massage_seats", name: "Massage seats", note: "which of the two tiles", names: ["DRIVER", "PASS.", "BOTH"], values: ["driver", "passenger", "both"], unset: "both"},
         {key: "rear", name: "Rear motor", note: "for other hybrids; the 508 PSE always has it", names: ["AUTO", "ON", "OFF"], values: ["auto", "on", "off"]},
-        {key: "carline", name: "Car picture number", note: "carline. AUTO: by the car's name", from: 0, to: 36, step: 1, zero: "AUTO"},
+        {key: "carline", name: "Car picture", note: "", pictures: true},
         {key: "cold_oil", name: "Cold engine below", note: "oil temperature in \u00b0C", from: 0, to: 90, step: 5, zero: "OFF", unset: "60"},
         {key: "sport", name: "Page Sport", note: "", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"},
         {key: "papers", name: "Page Papers", note: "reminders", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"},
@@ -30,6 +31,22 @@ Item {
         {key: "switches", name: "Switching mods", note: "on the page Mods", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"},
         {key: "adjust", name: "Adjusting mods", note: "on the page Mods", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"}
     ]
+
+    // the numbers that have a picture of a drive (Car.js)
+    readonly property var pictures: ["0", "25", "26", "29", "30", "33", "34", "35", "36"]
+    readonly property var titles: ["AUTO: by the car's name", "e-2008", "e-208", "508 SW Hybrid", "508 Fastback Hybrid", "3008 Hybrid", "5008 Hybrid", "508 PSE Fastback", "508 PSE SW"]
+    function title(number) {
+        var i = pictures.indexOf(number)
+        return i < 0 ? number + ": no picture known" : i ? number + " \u00b7 " + titles[i] : titles[0]
+    }
+    function pictured(number) {                   // the picture the tiles would take: {number, files}, the files of that number or the car's own list
+        var c = {}
+        for (var k in conf) c[k] = conf[k]
+        c.carline = number === "0" ? "" : number
+        var has = Car.of(c), n = number === "0" ? has.carline : Number(number)
+        var file = n ? "file:///media/datastore/ui/HMIResources/Universes/Pixel_hd/projects/carline_" + n + "/images/asset_PHEV/carline_Bkg.png" : ""
+        return {file: file, list: number === "0" && n && !has.byNumber ? "image://carline/asset_PHEV/carline_Bkg" : ""}
+    }
 
     function now(line) {
         var v = waiting[line.key] !== undefined ? waiting[line.key] : conf[line.key]
@@ -87,12 +104,15 @@ Item {
         clip: true
         boundsBehavior: Quick.Flickable.StopAtBounds
         model: tab.lines.length
+        cacheBuffer: 4000                         // every line is made, so that the scroller knows the whole length: one is higher
         property real row: height / (tab.restart ? 4 : 5)
         delegate: Item {
             id: entry
             readonly property var line: tab.lines[index]
             readonly property var answer: tab.said && tab.said.key === line.key ? tab.said : null
-            width: list.width; height: list.row
+            readonly property bool picture: !!line.pictures
+            readonly property var source: picture ? tab.pictured(tab.now(line)) : null
+            width: list.width; height: list.row + (picture ? 250 * u : 0)
             Text1 { id: first; y: 16 * u; size: 34 * u; text: entry.line.name }
             Text1 {
                 anchors { top: first.bottom; topMargin: 2 * u; left: parent.left }
@@ -100,12 +120,12 @@ Item {
                 elide: Text.ElideRight
                 size: 24 * u
                 color: entry.answer && !entry.answer.ok ? Style.ambiance.color_orange : Style.ambiance.color_info
-                text: entry.answer ? entry.answer.text : entry.line.note
+                text: entry.answer ? entry.answer.text : entry.picture ? tab.title(tab.now(entry.line)) : entry.line.note
             }
             Choice {
                 id: choice
                 visible: !!entry.line.names
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                anchors.right: parent.right; y: (list.row - height) / 2
                 u: tab.u; wide: 130 * u
                 names: entry.line.names || []
                 chosen: entry.line.values ? entry.line.values.indexOf(tab.now(entry.line)) : -1
@@ -114,11 +134,29 @@ Item {
             Stepper {
                 id: stepper
                 visible: !entry.line.names
-                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                anchors.right: parent.right; y: (list.row - height) / 2
                 width: 620 * u; u: tab.u
-                from: entry.line.from || 0; to: entry.line.to || 1; step: entry.line.step || 1; zero: entry.line.zero || ""
-                value: entry.line.names ? 0 : Number(tab.now(entry.line)) || 0
-                onMoved: tab.choose(entry.line.key, String(value))
+                from: entry.line.from || 0; to: entry.picture ? tab.pictures.length - 1 : entry.line.to || 1; step: entry.line.step || 1; zero: entry.line.zero || ""
+                value: entry.line.names ? 0 : entry.picture ? Math.max(0, tab.pictures.indexOf(tab.now(entry.line))) : Number(tab.now(entry.line)) || 0
+                shown: !entry.picture ? "" : tab.now(entry.line) === "0" ? "AUTO" : tab.now(entry.line)
+                onMoved: tab.choose(entry.line.key, entry.picture ? tab.pictures[value] : String(value))
+            }
+            Image {
+                id: preview
+                visible: entry.picture
+                property bool second: false       // the car's list did not answer: the files
+                property string from_: !entry.source ? "" : entry.source.list && !second ? entry.source.list : entry.source.file
+                y: list.row; height: 240 * u; width: parent.width
+                fillMode: Image.PreserveAspectFit
+                source: from_
+                onStatusChanged: if (status === Image.Error && entry.source.list && !second) second = true
+            }
+            Text1 {
+                anchors.centerIn: preview
+                visible: entry.picture && (preview.from_ === "" || preview.status === Image.Error)
+                size: 26 * u
+                color: Style.ambiance.color_info
+                text: "No picture of this car on the NAC."
             }
             Rectangle { anchors { left: parent.left; right: parent.right; bottom: parent.bottom } height: Math.max(1, ScreenInfo.dpiPx(1)); color: Style.ambiance.color_3 }
         }
