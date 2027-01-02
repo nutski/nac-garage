@@ -20,6 +20,17 @@ Item {
     property var question: []                     // changed mods of this start that nobody said yes to yet
     property var news: null                       // what happened since Garage was open the last time (Mods.js), told once
     property string manual: ""                    // why the car could not be read, so that its details are set by hand (helper.sh, detect)
+    // what the NAC's own picture plugin calls this car, like R83_PHEV_Perfo: its drawing positions are an object named after it. "" if it cannot be told
+    function carName() {
+        try { return String(Carline.positioningData.__carlineData).split("(")[0] } catch (e) { return "" }
+    }
+    Timer {                                       // once, when Garage has been open for a moment: helper.sh sets car, drive and picture by the name
+        interval: 4000; running: garage.read
+        onTriggered: {
+            var name = garage.carName()
+            if (/^[PR]\d\d/.test(name) && garage.conf.detect !== "off" && reader.guarded && reader.asking === "") reader.ask("named " + name, 20, function(ok, text) { })
+        }
+    }
     property string fault: ""                     // a page of Garage that cannot be opened
     property real massageAt: 0
     property string opening: ""                   // the seat whose massage screen was asked for, until there is an answer

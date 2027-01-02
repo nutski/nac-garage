@@ -11,6 +11,7 @@ Item {
     readonly property var conf: garage ? garage.conf : ({})
     property var car: ({})                        // brand, carline, energy, massage, rear, seats: the numbers as they are stored
     property string said
+    readonly property string nac: { try { return String(Carline.positioningData.__carlineData).split("(")[0] } catch (e) { return "" } }
     readonly property bool known: car.carline !== undefined
     onPage_Changed: read()
     Component.onCompleted: read()
@@ -89,7 +90,8 @@ Item {
         size: 24 * u
         elide: Text.ElideRight
         color: tab.said !== "" ? Style.ambiance.color_orange : Style.ambiance.color_info
-        text: tab.said !== "" ? tab.said : !tab.known ? "Asking the car how it is coded\u2026"
-            : "Codes: brand " + tab.car.brand + ", carline " + tab.car.carline + ", drive " + tab.car.energy + ". In orange: differs from the car." + (tab.conf.detect === "off" ? " Detection is off (Config)." : "")
+        text: (tab.nac ? "The NAC calls this car " + tab.nac + ". " : "")
+            + (tab.said !== "" ? tab.said : !tab.known ? "Asking the car how it is coded\u2026"
+                : "Codes: brand " + tab.car.brand + ", carline " + tab.car.carline + ", drive " + tab.car.energy + ". In orange: differs." + (tab.conf.detect === "off" ? " Detection is off." : ""))
     }
 }

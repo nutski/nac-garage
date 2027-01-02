@@ -258,6 +258,31 @@ detect() {                                      # garage.conf is set from what t
     echo detect >"$T/restart"                              # the recorder reads garage.conf when the NAC starts
 }
 
+named() {                                       # NAME: what the NAC's own picture plugin calls the car (Home.qml). Any firmware, without the store
+    part settings; [ $# = 1 ] || refuse "Not understood."
+    case $1 in
+        (R83_PHEV_Perfo) line=34 car=508-pse drive=hybrid ;; (R82_PHEV_Perfo) line=35 car=508-pse drive=hybrid ;;
+        (R83_PHEV) line=29 car=508 drive=hybrid ;;           (R82_PHEV) line=28 car=508 drive=hybrid ;;
+        (P84_PHEV) line=26 car=3008 drive=hybrid ;;          (P84_PHEV_MV) line=32 car=3008 drive=hybrid ;;
+        (P87_PHEV) line=27 car=5008 drive=hybrid ;;          (P87_PHEV_MV) line=33 car=5008 drive=hybrid ;;
+        (P24_Elec) line=24 car=e2008 drive=electric ;;       (P21_Elec) line=25 car=e-208 drive=electric ;;
+        (P84) line=6 car=3008 drive= ;; (P84_MV) line=30 car=3008 drive= ;; (P87) line=7 car=5008 drive= ;; (P87_MV) line=31 car=5008 drive= ;;
+        (P21) line=22 car=208 drive= ;;  (P24) line=23 car=2008 drive= ;;   (R83) line=20 car= drive= ;;    (R82) line=21 car= drive= ;;
+        (*) refuse "Garage does not know this name." ;;
+    esac                                                       # an engine's name does not say petrol or diesel: that stays as it is
+    old=$(tr -d '\r' <"$G/garage.conf") && [ -n "$old" ] || refuse "The settings could not be read."
+    case $old in (*detect=off*) answer 1 "Detection is off." ;; esac
+    new=$old
+    keep_line() { new=$(printf '%s\n' "$new" | with_line "$1" "$2"); }
+    keep_line carline $((line+1))
+    [ -z "$car" ] || { keep_line car "$car"; keep_line like ""; }
+    [ -z "$drive" ] || keep_line powertrain "$drive"
+    [ "$new" != "$old" ] || answer 1 "Nothing to change."
+    put "$G/garage.conf" "$new" || refuse "It could not be saved."
+    say "garage.conf set from the NAC's name for the car: $1"
+    answer 1 "Saved."
+}
+
 # ---- papers: inspection, insurance, vignettes, own reminders. DATA/papers.txt, one line a paper, twelve at most (car/qml/Dates.js reads it) ----
 PAPERS="# id;kind;name;first day;last day;km at the start;km when due;reminded by date;reminded by km"
 isdate() {                                      # YYYY-MM-DD of 2020 to 2049, a day there is
@@ -645,7 +670,7 @@ case $1 in
         [ "$x" = end ] || refuse "Not understood."
         set -- $words
         case $what in
-            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage|config|coding) $what "$@" ;;
+            price|record|plug|units|best|score|design|mod|adjust|before|undo|paper|massage|config|coding|named) $what "$@" ;;
             show) visible "$@" ;;
             keep) rm -f "$S/asking" "$T/ask"; flush "$S"; say "change kept"; answer 1 "Kept." ;;
             told) rm -f "$S/news"; flush "$S"; answer 1 "Told." ;;          # the start page has shown what is in it
