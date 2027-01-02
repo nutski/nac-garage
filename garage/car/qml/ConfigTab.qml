@@ -14,9 +14,14 @@ Item {
     property var waiting: ({})                    // key -> value: chosen here, not yet written
     property var said: null                       // {key, ok, text}: the last answer
     property bool restart: false                  // something was changed that counts after a restart of the NAC
+    property bool canStart: false                 // the car's massage screen has Garage's lines: only then can a tile switch massage on
     onPage_Changed: look()
     Component.onCompleted: look()
-    function look() { if (page_ && page_.reader) page_.reader.read("/tmp/garage/restart", function(text) { if (tab && text !== "") tab.restart = true }) }
+    function look() {
+        if (!page_ || !page_.reader) return
+        page_.reader.read("/tmp/garage/restart", function(text) { if (tab && text !== "") tab.restart = true })
+        page_.reader.read("/opt/garage/pages/pages.txt", function(text) { if (tab) tab.canStart = text.indexOf("MassagePanel.qml") >= 0 })
+    }
     // A car the screen has no button for, like a 3008: its own name is shown and nothing else, so that a tap cannot rename it.
     readonly property bool other: !!conf.car && ["508", "508-pse", "508-diesel", "e2008"].indexOf(conf.car) < 0
     readonly property var lines: [
@@ -25,6 +30,7 @@ Item {
               : {key: "car", name: "Car", note: "the drive recorder follows after a restart", names: ["508", "PSE", "DIESEL", "E-2008"], values: ["508", "508-pse", "508-diesel", "e2008"]},
         {key: "massage", name: "Massage tiles", note: "AUTO: as the car's coding says", names: ["AUTO", "ON", "OFF"], values: ["auto", "on", "off"]},
         {key: "massage_seats", name: "Massage seats", note: "which of the two tiles", names: ["DRIVER", "PASS.", "BOTH"], values: ["driver", "passenger", "both"], unset: "both"},
+    ].concat(canStart ? [{key: "massage_start", name: "Massage tile", note: "START: the massage is switched on too", names: ["OPEN", "START"], values: ["off", "on"], unset: "off"}] : []).concat([
         {key: "rear", name: "Rear motor", note: "for other hybrids; the 508 PSE always has it", names: ["AUTO", "ON", "OFF"], values: ["auto", "on", "off"]},
         {key: "carline", name: "Car picture", note: "", pictures: true},
         {key: "cold_oil", name: "Cold engine below", note: "oil temperature in \u00b0C", from: 0, to: 90, step: 5, zero: "OFF", unset: "60"},
@@ -34,7 +40,7 @@ Item {
         {key: "designs", name: "Designs", note: "over the whole screen", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"},
         {key: "switches", name: "Switching mods", note: "on the page Mods", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"},
         {key: "adjust", name: "Adjusting mods", note: "on the page Mods", names: ["OFF", "ON"], values: ["off", "on"], unset: "off"}
-    ]
+    ])
 
     // the numbers that have a picture of a drive (Car.js)
     readonly property var pictures: ["0", "25", "26", "29", "30", "33", "34", "35", "36"]

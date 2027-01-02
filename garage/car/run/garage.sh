@@ -151,7 +151,7 @@ uncover() {                                     # all pages, or only those of on
 }
 
 for_pages() {                                   # the Applications program runs as stdOVIPuser: number 0 on the 508 (all rights). Should a NAC ever give it a real number, it still can write these
-    for f in watch open-massage request broken bands opening; do
+    for f in watch open-massage start-massage request broken bands opening; do
         true >"$T/$f" && { chown stdOVIPuser:stdOVIP "$T/$f" 2>/dev/null || chmod 666 "$T/$f"; }
     done
 }

@@ -146,15 +146,17 @@ ok("which massage tiles: by the coding; also with the owner's on; not known: bot
 const homeText = fs.readFileSync(path.join(qml, "Home.qml"), "utf8")
 ok("the massage tiles go by it", [["driver", "seat_left"], ["passenger", "seat_right"]].map(x => { const line = homeText.split("\n").find(l => l.indexOf('"' + x[1] + '"') > 0), when = /visible: ([^;]+);/.exec(line)[1]
     return ["driver", "passenger", "both", ""].map(s => !!eval("(garage => " + when + ")")({has: {massage: s !== "", seats: s}, shows: () => true})) }), [[true, false, true, false], [false, true, true, false]])
-const tap = (answers, taps) => {
+const tap = (answers, taps, conf) => {
     const said = [], fn = homeText.slice(homeText.indexOf("function massage(seat)"), homeText.indexOf("function open(page)")).replace("function massage(seat)", "box.massage = function(seat)")
-    const box = {opening: "", unopened: "", massageAt: 0, said: said, nac: {item: {amplify: () => said.push("amplify")}},
+    const box = {garage: {conf: conf || {}}, opening: "", unopened: "", massageAt: 0, said: said, nac: {item: {amplify: () => said.push("amplify")}},
         reader: {ask: (words, secs, done) => { said.push(words); answers.forEach(a => done(a[0], a[1])) }, write: (file, text, done) => { said.push(text.replace(/ .*/, "")); done() }}}
     new Function("box", "with (box) {" + fn + "}")(box)
     taps.forEach(seat => box.massage(seat))
     return [said, box.opening, box.unopened]
 }
 ok("a tap: straight to the seat's screen, not by way of Amplify; a second tap at once does nothing", tap([[true, "Passed on."]], ["driver", "driver"]), [["massage driver"], "", ""])
+ok("open and start: the mark for the screen first, then the screen is asked for", tap([[true, "Passed on."]], ["driver"], {massage_start: "on"}), [["driver", "massage driver"], "", ""])
+ok("... and not when it is off", tap([[true, "Passed on."]], ["passenger"], {massage_start: "off"}), [["massage passenger"], "", ""])
 ok("no answer yet: it says opening, and does not ask again", tap([], ["passenger", "driver"]), [["massage passenger"], "passenger", ""])
 ok("it did not open: the older way, and the reason", tap([[false, "why"]], ["passenger"]), [["massage passenger", "passenger", "amplify"], "", "why"])
 ok("late, then good after all", tap([[false, "No answer yet."], [true, "Passed on."]], ["driver"]), [["massage driver", "driver", "amplify"], "", ""])

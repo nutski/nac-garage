@@ -180,7 +180,7 @@ config() {                                      # KEY VALUE: one line of garage.
         massage_seats) case $v in driver|passenger|both) ;; *) refuse "Which seat?" ;; esac ;;
         carline) case $v in auto) v= ;; *) number "$v" 1 36 || refuse "Not a picture number." ;; esac ;;
         cold_oil) number "$v" 0 90 || refuse "Not a temperature." ;;
-        sport|papers|break|designs|switches|adjust|detect) case $v in on|off) ;; *) refuse "On or off?" ;; esac ;;
+        sport|papers|break|designs|switches|adjust|detect|massage_start) case $v in on|off) ;; *) refuse "On or off?" ;; esac ;;
         *) refuse "This setting is not changed from the screen." ;;
     esac
     stands; [ $? != 1 ] || refuse "Only while the car stands."

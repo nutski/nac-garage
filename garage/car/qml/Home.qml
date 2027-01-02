@@ -113,6 +113,10 @@ Item {
     function massage(seat) {
         if (opening !== "" || Date.now() - massageAt < 5000) return // a second tap would ask a second time
         massageAt = Date.now(); opening = seat; unopened = ""
+        if (garage.conf.massage_start === "on") reader.write("/tmp/garage/start-massage", seat + " " + Date.now(), function() { askScreen(seat) })
+        else askScreen(seat)
+    }
+    function askScreen(seat) {
         reader.ask("massage " + seat, 20, function(ok, text) {
             var again = opening === ""            // it was late, and that was said already
             opening = ""

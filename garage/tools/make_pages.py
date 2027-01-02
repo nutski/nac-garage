@@ -105,6 +105,37 @@ def amplify(text, valid, _):
 ''' % valid)
 
 
+# MassagePanel.qml, the car's massage screen of either seat. NAC Companion adds this (44.06.44.22); the installer on a PC does not.
+MASSAGE_START = '''
+    // GARAGE: a massage tile asked to start ("driver <time>" in start-massage): the screen that opens switches that seat on. Only addition.
+    QtObject {
+        id: garageStart
+        readonly property string mark: "file:///tmp/garage/start-massage"
+        function look() {
+            var request = new XMLHttpRequest()
+            request.onreadystatechange = function() {
+                if (request.readyState !== XMLHttpRequest.DONE) return
+                var word = request.responseText.trim().split(" ")
+                if (word.length !== 2 || word[0] !== (root.isDriverSeat ? "driver" : "passenger")) return
+                var clear = new XMLHttpRequest(); clear.open("PUT", garageStart.mark); clear.send("")
+                if (Math.abs(Date.now() - Number(word[1])) > 10000) return      // an older mark is ignored
+                if (root.isDriverSeat) MultiDriveApi.driverMassageEnabled = true
+                else MultiDriveApi.passengerMassageEnabled = true
+            }
+            request.open("GET", garageStart.mark)
+            request.send()
+        }
+        Component.onCompleted: look()
+    }
+    Connections {
+        target: screenManager
+        ignoreUnknownSignals: true
+        onSgnShowing: garageStart.look()
+        onSgnFocusGained: garageStart.look()
+    }
+'''
+
+
 PAGES = (('0a06510926c00a3d4c36e57f58a03e47', 'Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml', applications,
           'InternetApplication', 'ovip-sys-conn-internet-app'),
          ('752aea277668048675ca9023b1f49943', 'Vehicle/Multidrive/qml/MULTIDRIVE_0017SkinLogic.qml', amplify,
