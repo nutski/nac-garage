@@ -17,7 +17,7 @@ HERE = Path(__file__).resolve().parent
 APP = HERE.parent
 SHELL = shutil.which(os.environ.get('TEST_SHELL', 'sh')) or r'C:\Program Files\Git\usr\bin\sh.exe'
 BIN = Path(SHELL).parent
-KEPT = ', '.join(sorted((f.name for f in (APP/'versions').iterdir()), key=lambda n: [int(x) for x in n.split('.')]))
+KEPT = ', '.join(sorted((f.name for f in (APP/'versions').iterdir() if f.is_dir() and re.fullmatch(r'\d+(?:\.\d+)*', f.name)), key=lambda n: [int(x) for x in n.split('.')]))
 PAGES = (('Conn/Internet/qml/InternetHMILib/INTERNET_0006SkinLogic.qml', 'stock applications\n', 'InternetApplication', 'ovip-sys-conn-internet-app'),
          ('Vehicle/Multidrive/qml/MULTIDRIVE_0017SkinLogic.qml', 'stock amplify\n', 'PpsApplication', 'ovip-sys-veh-polysensorial-app'))
 MAKER = f'''import hashlib
@@ -41,7 +41,8 @@ from pathlib import Path
 root, shell = os.environ["GARAGE_ROOT"], os.environ["FAKE_SHELL"]
 command, sent = sys.argv[-1], sys.stdin.buffer.read()
 sent = sent[:int(os.environ.get("CUT") or len(sent))]
-command = re.sub(r"(?<![\w}])/(opt|tmp|etc|mnt|Data)/", root.replace("\\", "/")+r"/\1/", command)
+paths = "opt|tmp|etc|mnt|Data" + ("|proc" if sys.platform == "darwin" else "")
+command = re.sub(r"(?<![\w}])/(" + paths + ")/", root.replace("\\", "/")+r"/\1/", command)
 command = re.sub(r"\[ \$n -lt \d+ \]", f"[ $n -lt {os.environ.get('WAIT', '3000')} ]", command)
 f = Path(tempfile.mkstemp(suffix=".sh", dir=os.environ["FAKE_DIR"])[1])
 f.write_bytes(("echo $$ >\"$0.pid\"; "+command+"\n").encode())

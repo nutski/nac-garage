@@ -12,10 +12,8 @@ The **508 PSE** has been a car of its own since 2.6, the **508 1.5 diesel** sinc
 
 Since 2.3 the installer takes **any car with NAC Wave 4 and firmware 44.07.33.32 or 44.06.44.22**. You choose a name for your car and say once what drives it:
 
-```
-cd garage
-.\garage.cmd 3008 new petrol
-```
+- Windows: `cd garage`, then `.\garage.cmd 3008 new petrol`
+- macOS: `cd garage`, then `./garage.sh 3008 new petrol`
 
 In the installer's window it is the button **Another car**.
 
@@ -24,11 +22,11 @@ In the installer's window it is the button **Another car**.
 | Your car | Say | What you get |
 |---|---|---|
 | **Petrol or diesel:** 208, 2008, 308, 3008, 5008, 508 … | `new petrol`, `new diesel` | tank and range, l/100 km now and on average, litres an hour as a landscape, engine speed, coolant and oil temperature, engine starts, every drive with its cost |
-| **Electric with 50 kWh and 100 kW:** e-208, DS 3 E-TENSE, Corsa-e, Mokka-e | `new electric`, then `like=e2008` in `e-208\garage.conf` | everything the e-2008 has. The e-208 has its own picture (*Car picture*, [step 6](commands.md#step-6-settings)) |
+| **Electric with 50 kWh and 100 kW:** e-208, DS 3 E-TENSE, Corsa-e, Mokka-e | `new electric`, then `like=e2008` in `e-208/garage.conf` | everything the e-2008 has. The e-208 has its own picture (*Car picture*, [step 6](commands.md#step-6-settings)) |
 | **Plug-in hybrid with 225 hp:** 3008, DS 7, C5 Aircross, Grandland X | `new hybrid`, then `like=508` | everything the 508 has, except the massage tiles (`massage=on` brings them, if your seats have it). The 3008 Hybrid has its own picture (*Car picture*, [step 6](commands.md#step-6-settings)) |
 | **Other hybrids and electric cars,** like the 3008 Hybrid4 | `new hybrid`, `new electric`; `rear=on` if a second motor drives the back wheels | battery, range, drives, won back, petrol. The power in % if the car doesn't send kW |
 
-**Not every car in this list is confirmed yet, [tell us](../../../issues) how it went.** I checked the petrol and diesel pages on the PC with a real drive of the 508 on its petrol engine and, since 2.7, with one of a 508 1.5 diesel. Your car may send less; then you see "--". Begin with `.\garage.cmd 3008 try`: it runs from the NAC's memory only, and a restart of the NAC takes all of it away.
+**Not every car in this list is confirmed yet, [tell us](../../../issues) how it went.** I checked the petrol and diesel pages on the PC with a real drive of the 508 on its petrol engine and, since 2.7, with one of a 508 1.5 diesel. Your car may send less; then you see "--". Begin with `.\garage.cmd 3008 try` (Windows) or `./garage.sh 3008 try` (macOS): it runs from the NAC's memory only, and a restart of the NAC takes all of it away.
 
 If the installer says that your NAC's pages are not the ones it knows, it stops and changes nothing. Please tell me then.
 

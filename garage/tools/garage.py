@@ -65,7 +65,8 @@ KINDS = ('petrol', 'diesel', 'hybrid', 'electric')
 NAME = r'[a-z0-9][a-z0-9-]{0,22}'                               # of a car: a folder on this PC, and a word of garage.conf (24 bytes in reader/garaged.c)
 SISTER = {'electric': ('e2008', '50 kWh battery and 100 kW motor, like the e-208 up to 2023'), 'hybrid': ('508', 'plug-in hybrid with 225 hp and front-wheel drive')}
 AUTO = 'auto'                                                   # in place of a car: the NAC says which one it is
-LOOK = '.\\garage.cmd {car} status'                               # mods.py uses this file too and says its own command
+CLI = './garage.sh' if sys.platform == 'darwin' else r'.\garage.cmd'
+LOOK = CLI+' {car} status'                               # mods.py uses this file too and says its own command
 
 
 def stop(text):
@@ -107,7 +108,7 @@ def ssh(car, command, data=b''):
 
 
 # ---- which NAC is it, and is there a way back ----
-PROBE = APP.parent/'tools/nac-probe-kit/probe.cmd'              # with its whole path: it lies in another folder than garage.cmd
+PROBE = APP.parent/'tools/nac-probe-kit'/('probe.sh' if sys.platform == 'darwin' else 'probe.cmd')
 NO_BACKUP = f'There is no backup of the {{car}} on this PC yet. It comes first: {PROBE} {{car}} backup'
 
 
@@ -226,7 +227,7 @@ def version_folder(name=None):
     """(folder with car/, its page maker). Without a name: the present version."""
     base = APP if name is None else VERSIONS/name
     if not (base/'VERSION').exists():
-        stop(f"There is no version {name} on this PC. Kept versions: {', '.join(sorted(f.name for f in VERSIONS.iterdir())) or 'none'}")
+        stop(f"There is no version {name} on this PC. Kept versions: {', '.join(sorted(f.name for f in VERSIONS.iterdir() if f.is_dir() and re.fullmatch(r'[0-9.]+', f.name))) or 'none'}")
     maker = importlib.util.spec_from_file_location('pages_'+(name or 'now').replace('.', '_'), base/('make_pages.py' if name else 'tools/make_pages.py'))
     module = importlib.util.module_from_spec(maker)
     maker.loader.exec_module(module)
@@ -372,6 +373,8 @@ def package(car, name=None):
     base, make_pages = version_folder(name)
     for folder in FOLDERS:
         for f in sorted((base/'car'/folder).iterdir()):
+            if f.name == '.DS_Store' or f.name.startswith('._'):
+                continue
             data = f.read_bytes()
             if folder in ('qml', 'run', 'units'):
                 data = data.replace(b'\r\n', b'\n')
@@ -499,7 +502,7 @@ def try_(car, name=None):
     still_working(car, code)
     if code:
         stop('The trial did not start. A restart of the NAC takes everything away in any case.')
-    print('\nNow press the Applications button on the car: "Garage" is the last tile'+(' of Vehicle Apps' if setting(car, 'tile') != 'connectivity' and name != '1.0' else '')+'. To end the trial: .\\garage.cmd '+car+' try-end,\nor restart the NAC.')
+    print('\nNow press the Applications button on the car: "Garage" is the last tile'+(' of Vehicle Apps' if setting(car, 'tile') != 'connectivity' and name != '1.0' else '')+f'. To end the trial: {CLI} {car} try-end,\nor restart the NAC.')
 
 
 def install(car, name=None):
@@ -508,21 +511,21 @@ def install(car, name=None):
     same_car(car)
     data, version = package(car, name)
     ask(f'This keeps Garage {version} in /opt/garage on the NAC of the {car} and adds its start units. The next start of the NAC is a\n'
-        'trial start: Garage is there once. The start after that is without it, until you say: .\\garage.cmd '+car+' on'
+        f'trial start: Garage is there once. The start after that is without it, until you say: {CLI} {car} on'
         + ('' if name and not (VERSIONS/name/'car/run/rescue.sh').exists() else
            '\nThe recovery comes with it, in /opt/garage-rescue. It only counts and writes down; it switches nothing off.'))
     code = told(car, *ssh(car, right_nac(car)+one_at_a_time('install')+not_both(car)+unpack('/tmp/garage-new')+on_its_own(INSTALL+'[ $c = 0 ]', 180), data))
     note(car, f'install {version}: exit code {code}')
     still_working(car, code)
     if code:
-        stop(f'NOT INSTALLED. The NAC goes on with its own pages. What is there now: .\\garage.cmd {car} status')
+        stop(f'NOT INSTALLED. The NAC goes on with its own pages. What is there now: {CLI} {car} status')
     print('\nInstalled. Restart the NAC now for the trial start (hold the volume knob for 15 to 20 seconds, until the screen goes dark), then look at\n'
-          f'Garage. Leave the NAC on for two minutes: only then this start counts as good, and .\\garage.cmd {car} on works.')
+          f'Garage. Leave the NAC on for two minutes: only then this start counts as good, and {CLI} {car} on works.')
 
 
 def back(car):
     """The version that was on this NAC before, over the present one. It had good starts here, so it stays switched on if this one is."""
-    kept = sorted((f.name for f in VERSIONS.iterdir()), key=lambda n: [int(x) for x in n.split('.')]) if VERSIONS.exists() else []
+    kept = sorted((f.name for f in VERSIONS.iterdir() if f.is_dir() and re.fullmatch(r'[0-9.]+', f.name)), key=lambda n: [int(x) for x in n.split('.')]) if VERSIONS.exists() else []
     present = (APP/'VERSION').read_text().strip()
     code, out = ssh(car, right_nac(car)+'[ -e /opt/garage/installed ] || { echo "Garage is not installed on this NAC"; exit 1; }; '
                                         'read -r now rest 2>/dev/null </opt/garage/run/version; read -r before rest 2>/dev/null </opt/garage/state/previous; echo "- ${now:-?} ${before:-?}"; exit 0')
@@ -537,7 +540,7 @@ def back(car):
         if before == '?':
             stop('There is no older version on this PC.')
     if before != present and before not in kept:
-        stop(f"Version {before} was there before, but it is not on this PC. Kept versions: {', '.join(kept) or 'none'}. Choose one with: .\\garage.cmd {car} install VERSION")
+        stop(f"Version {before} was there before, but it is not on this PC. Kept versions: {', '.join(kept) or 'none'}. Choose one with: {CLI} {car} install VERSION")
     data, version = package(car, None if before == present else before)
     ask(f'This puts Garage {version} over version {now} on the NAC of the {car}. The drives it has kept stay. It counts from the next restart of the NAC.{said}')
     code = told(car, *ssh(car, right_nac(car)+one_at_a_time('back')+not_both(car)+unpack('/tmp/garage-new')+on_its_own(
@@ -546,9 +549,9 @@ def back(car):
     still_working(car, code)
     if code == 79:
         stop('The older version is there, but it was made with other settings than last time, so it has to prove itself once more: restart the NAC,\n'
-             f'leave it on for two minutes, then: .\\garage.cmd {car} on')
+             f'leave it on for two minutes, then: {CLI} {car} on')
     if code:
-        stop('NOT DONE. Look at what is there now: .\\garage.cmd '+car+' status')
+        stop(f'NOT DONE. Look at what is there now: {CLI} {car} status')
     print('\nDone. Restart the NAC (hold the volume knob for 15 to 20 seconds, until the screen goes dark): then the older version is there.')
 
 
@@ -581,7 +584,7 @@ def uninstall(car, *more):
         'A recovery that only watches goes too; one that is switched on stays, because it also looks after the mods.'))
     script = (APP/'car/run/garage.sh').read_bytes().replace(b'\r\n', b'\n')      # the present one, also over an older version or what is left of one
     code = told(car, *ssh(car, right_nac(car)+one_at_a_time('uninstall')+MARKED
-                          + f'[ -z "$M" ] || echo "The recovery has switched off the mods$M, and they stay off. On again, also later: garage.cmd {car} rescue undo"; '
+                          + f'[ -z "$M" ] || echo "The recovery has switched off the mods$M, and they stay off. On again, also later: {CLI} {car} rescue undo"; '
                           + '[ -e /opt/garage/run ] || [ -e /opt/garage/state ] || [ -e /opt/garage-rescue ] || ls /etc/systemd/system/garage*.service >/dev/null 2>&1 || '
                             '{ echo "Garage is not on this NAC"; exit 0; }; '
                           + f'E=/tmp/garage-end.sh; cat >$E; [ "$(md5sum <$E | cut -c1-32)" = {hashlib.md5(script).hexdigest()} ] || {{ rm -f $E; echo "the script did not arrive complete, nothing was changed"; exit 72; }}; '
@@ -602,7 +605,7 @@ def rescue(car, what='status', n=''):
         stop('rescue, rescue on, rescue watch, rescue off, rescue reset, rescue undo, or rescue test 1 ... 9')
     if what == 'on':
         ask(f'This switches the recovery on the NAC of the {car} on. After 2 starts of the NAC in a row that failed, it switches Garage off, after 3 all\n'
-            f'mods of nac_unchained too. Nothing is deleted, and only you can switch them on again: .\\garage.cmd {car} rescue undo')
+            f'mods of nac_unchained too. Nothing is deleted, and only you can switch them on again: {CLI} {car} rescue undo')
     if what == 'test':
         ask(f'The next {n} starts of the NAC will count as failed, although nothing is broken. If the recovery is switched on, it really switches off:\n'
             'Garage after 2 of them, all mods after 3. If it only watches, it writes down what it would do.')
@@ -629,7 +632,7 @@ def undo(car):
         stop('NOT DONE completely. The same command again.')
     if b'on again: ' in out:
         print('\nRestart the NAC now. If Garage was switched off too, this is a trial start: leave the NAC on for two minutes, then\n'
-              f'.\\garage.cmd {car} on')
+              f'{CLI} {car} on')
 
 
 def settings(car):
@@ -1028,10 +1031,10 @@ def new(car, kind='', screen=''):
     """A car that Garage does not know by its name: its folder and its garage.conf on this PC. Nothing is sent."""
     folder, f = WS/car, WS/car/'garage.conf'
     if kind not in KINDS or screen not in ('', '7', '10'):
-        stop(f'.\\garage.cmd {car} new petrol      (or diesel, hybrid, electric; with a 7 inch screen: new petrol 7)')
+        stop(f'{CLI} {car} new petrol      (or diesel, hybrid, electric; with a 7 inch screen: new petrol 7)')
     if car in DRIVE:
         stop(f'Garage knows the {car} already, no "new" is needed.' if kind == DRIVE[car] else
-             f'"{car}" stands for the {NAMES[car]} here. Take another name for yours: .\\garage.cmd {car.replace("e2008", "2008")}-{kind} new {kind}')
+             f'"{car}" stands for the {NAMES[car]} here. Take another name for yours: {CLI} {car.replace("e2008", "2008")}-{kind} new {kind}')
     if f.exists():
         stop(f'There is a {car} already: {f}\nWhat drives it stands there in the line powertrain=. Nothing was changed.')
     if folder.exists() and not (folder/'backup').is_dir() and any(folder.iterdir()):
@@ -1044,7 +1047,7 @@ def new(car, kind='', screen=''):
     if kind in SISTER:
         like, words = SISTER[kind]
         print(f'If it has the same drive as the {like} ({words}), write like={like} there:\nthen the ' + ('kW, the range by road and the charging times' if kind == 'electric' else 'kW') + ' that were worked out for that one are shown for yours too.')
-    print(('Next:' if backups(car) else f'Next comes the backup, over the board\'s Wi-Fi: {PROBE} {car} backup\nThen:')+f' .\\garage.cmd {car} try')
+    print(('Next:' if backups(car) else f'Next comes the backup, over the board\'s Wi-Fi: {PROBE} {car} backup\nThen:')+f' {CLI} {car} try')
     print('Only NAC Wave 4 with firmware 44.07.33.32 or 44.06.44.22: on any other the installer stops and changes nothing.')
 
 
@@ -1115,11 +1118,12 @@ def main():
         auto()
         return 0
     if len(args) < 2 or args[0].lower() == AUTO or not re.fullmatch(NAME, args[0].lower()) or args[1].lower() not in commands:
-        print(__doc__)
+        help_text = __doc__.replace(r'.\garage.cmd', CLI).replace('garage.cmd CAR', CLI+' CAR')
+        print(help_text.replace('\\', '/') if sys.platform == 'darwin' else __doc__)
         return 2
     car, what = args[0].lower(), args[1].lower()
     if what != 'new' and car not in DRIVE and not (WS/car/'garage.conf').exists():
-        stop(f'There is no car "{car}" on this PC yet. Say first what drives it, for example: .\\garage.cmd {car} new petrol')
+        stop(f'There is no car "{car}" on this PC yet. Say first what drives it, for example: {CLI} {car} new petrol')
     commands[what](car, *[a.lower() for a in args[2:4 if what in ('rescue', 'design', 'new') else 3]])
     return 0
 

@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as folder:
         code, said, sent = run(ws, name, 'new', kind)
         text = (ws/name/'garage.conf').read_text(encoding='utf-8')
         lines = [x for x in text.splitlines() if x[:1] != '#']
-        ok(f'new {kind}', (code, sent, lines[:2], 'screen=10' in lines, 'like=' in lines, 'like=' in said, 'probe.cmd' in said), (0, '', [f'car={name}', f'powertrain={kind}'], True, True, kind in ('hybrid', 'electric'), True))
+        ok(f'new {kind}', (code, sent, lines[:2], 'screen=10' in lines, 'like=' in lines, 'like=' in said, ('probe.sh' if sys.platform == 'darwin' else 'probe.cmd') in said), (0, '', [f'car={name}', f'powertrain={kind}'], True, True, kind in ('hybrid', 'electric'), True))
         code, said, sent = run(ws, name, 'new', 'petrol')
         ok(f'{kind}, twice', (code, (ws/name/'garage.conf').read_text(encoding='utf-8') == text), (1, True))
         code, said, sent = run(ws, name, 'settings')

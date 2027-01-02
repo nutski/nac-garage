@@ -17,7 +17,7 @@ Which camera mod: [docs/cars.md](cars.md#which-camera-mod). nac_unchained's auth
 
 ## Before you start
 
-- A Windows PC with [Python 3](https://www.python.org/downloads/). Windows brings `ssh` and `scp` itself.
+- Windows or macOS with [Python 3.10 or later](https://www.python.org/downloads/).
 - An ESP32-S3 board and a USB **data** cable, for step 1.
 - Check the firmware on the NAC's system information page: it must say **44.07.33.32** or **44.06.44.22** (the second one from 2.5).
 - Park outdoors, select P, put the parking brake on, switch to READY. Unplug the phone from the NAC.
@@ -33,21 +33,22 @@ Follow the instructions of [open-my-nac](https://github.com/ludwig-v/open-my-nac
 ssh root@192.168.4.2
 ```
 
-The board's status page (`http://192.168.4.1`) shows the address of the NAC. If it is another one, use that, and tell Garage's commands about it: `$env:NAC_ADDRESS = "192.168.4.3"`. The same when the car and the PC are in your own Wi-Fi instead: give the car's address in that network (only your own Wi-Fi with a password, never a public one).
+The board's status page (`http://192.168.4.1`) shows the address of the NAC. If it is another one, set it in PowerShell (`$env:NAC_ADDRESS = "192.168.4.3"`) or macOS Terminal (`export NAC_ADDRESS=192.168.4.3`). The same when the car and the PC are in your own Wi-Fi instead: give the car's address in that network (only your own Wi-Fi with a password, never a public one).
 
 **From now on your NAC is an open Linux computer.** Keep it off public Wi-Fi, and unplug the board and restart the NAC after each session.
 
 ## Step 2: a backup
 
-Download this repository (**Code › Download ZIP**) and unpack it. In PowerShell, in its folder:
+Download this repository (**Code › Download ZIP**) and unpack it. From the unpacked folder:
 
-```
-.\tools\nac-probe-kit\probe.cmd 508 backup
-```
+- Windows: `.\tools\nac-probe-kit\probe.cmd 508 backup`
+- macOS: `./tools/nac-probe-kit/probe.sh 508 backup`
 
 For the e-2008 write `e2008` instead of `508`, here and in all commands below. For [any other car](cars.md#another-car-208-308-3008-5008-) its own name, after `new`. This only reads. Garage recognises your NAC by this backup and refuses to work without one that is newer than 14 days. **It holds passwords and the identity of your car: never post it.**
 
 ## Step 3: the mods
+
+For command-line help, run `.\mods.cmd` (Windows) or `./mods.sh` (macOS) from `tools/nac-mods`.
 
 **With the window** (*Garage Installer*, button **Mods** at the left):
 
@@ -72,13 +73,13 @@ Only firmware **44.07.33.32**.
 
 **Restarting with the volume knob counts.** Two restarts in a row with the knob, while the mod is on, switch it off, also when nothing was wrong: that is the way out of a frozen camera. A count stands until the NAC has started once in another way, and I don't know how soon it does that by itself. So after changing settings twice it may well be off: switch it off and on in Garage › Mods, or run `install.sh` again.
 
-1. Complete the mod on the PC. The script fetches better_camera from its author's repository and checks every file:
+1. Complete the mod on the PC (on macOS, use `python3` instead of `python`). The script fetches better_camera from its author's repository and checks every file:
    ```
-   python vp2-camera\get_better_camera.py
+   python vp2-camera/get_better_camera.py
    ```
 2. Copy it beside the other mods:
    ```
-   scp -r vp2-camera\28_VP2_Camera root@192.168.4.2:/var/temp/NAC_UNCHAINED/
+   scp -r vp2-camera/28_VP2_Camera root@192.168.4.2:/var/temp/NAC_UNCHAINED/
    ```
 3. Show the camera once (reverse gear, foot on the brake), so that the installer sees which camera the car has. Then:
    ```
@@ -92,8 +93,7 @@ If the installer says `not as built: libs/...`, step 1 was skipped. More about i
 
 ## Step 5: Garage
 
-In the folder `garage`:
-
+**With commands** in Windows PowerShell:
 
 ```
 cd garage
@@ -102,13 +102,21 @@ cd garage
 .\garage.cmd 508 rescue on
 ```
 
+Or in macOS Terminal:
+
+```bash
+cd garage
+./garage.sh 508 status
+./garage.sh 508 install
+./garage.sh 508 rescue on
+```
+
 `install` takes 3.0. For an earlier version, add its number (see [Versions](versions.md)).
 
 Restart the NAC. This is a **trial start**: look at **Applications › Vehicle Apps › Garage** and leave the NAC on for at least two minutes. If you like it:
 
-```
-.\garage.cmd 508 on
-```
+- Windows: `.\garage.cmd 508 on`
+- macOS: `./garage.sh 508 on`
 
 Without this `on`, the next start is without Garage again.
 
@@ -120,7 +128,7 @@ In the installer's window it is a step of its own, **Settings**, and you can ope
 - **Values:** the price of a kWh and a litre, after how long a drive ends, the room for saved drives, when the engine counts as cold, where the tile is, the screen, massage.
 - **Car picture,** for hybrid and electric cars with the 10-inch screen: the car drawn in *My car* › *Overview*. Leave it on *Automatic* unless the wrong one is shown. These are Peugeot's own pictures, already on the screen: 508 SW Hybrid, 508 Fastback Hybrid, 3008 Hybrid, 5008 Hybrid, 508 PSE Fastback and SW, e-2008, e-208. With commands: `picture=29` in `garage.conf`, the numbers are listed there. Petrol and diesel cars have no such picture.
 
-Then **Send to the car**. With commands instead: in the folder you unpacked there is a file `508\garage.conf` (`install` has made it). Open it and change what you want:
+Then **Send to the car**. With commands instead: in the folder you unpacked there is a file `508/garage.conf` (`install` has made it). Open it and change what you want:
 
 ```
 sport=on
@@ -134,9 +142,8 @@ height=on
 
 `switches` is for the switches on the page *Mods*, `adjust` for the page *Adjust*, `designs` for the ten designs, `break` for the games, `height` for the hills. Then send the file:
 
-```
-.\garage.cmd 508 settings
-```
+- Windows: `.\garage.cmd 508 settings`
+- macOS: `./garage.sh 508 settings`
 
 Open Garage again. That's all.
 
@@ -151,7 +158,7 @@ The folder `aa-corner` holds it, with its own [instructions](../aa-corner/README
 | the screen stays black | hold the volume knob until the NAC restarts. After two bad starts in a row the recovery switches Garage off, after three all mods too. This needs `rescue on` from step 5 |
 | one of the car's programs crashes while Garage is on | Garage's pages disappear at once. The second time in a row Garage stays off |
 | a mod you have changed does harm | the start after the next one is without the change, by itself |
-| you want back what the recovery switched off | `.\garage.cmd 508 rescue undo` |
+| you want back what the recovery switched off | `.\garage.cmd 508 rescue undo` (Windows) or `./garage.sh 508 rescue undo` (macOS) |
 | mod 28 crashes | it switches itself off, and the camera is Peugeot's own again |
 | mod 28 is off after two restarts with the volume knob | that is its rule, also when nothing was wrong. Switch it off and on in *Garage › Mods*, or run `install.sh` again |
 
@@ -165,23 +172,23 @@ What no software on the NAC can help with is a NAC that doesn't start at all. Fo
 
 In the folder `garage`. `try`, `install`, `back` and `uninstall` say what they will do and ask first.
 
-| Command | What it does |
-|---|---|
-| `.\garage.cmd 3008 new petrol` | makes the folder and the settings for a car that Garage does not know, on the PC only |
-| `.\garage.cmd 508 status` | what is there and how it is doing. Reads only |
-| `.\garage.cmd 508 try` | shows Garage from the NAC's memory. Gone after a restart |
-| `.\garage.cmd 508 install` | keeps it on the NAC. The next start is a trial start |
-| `.\garage.cmd 508 on` / `off` | for good / without Garage from now on |
-| `.\garage.cmd 508 settings` | sends `508\garage.conf` |
-| `.\garage.cmd 508 design` | the designs on this PC and on the NAC. `design add NAME` or `design remove NAME` changes them |
-| `.\garage.cmd 508 data` | copies your drives and papers to `508\garage-data` |
-| `.\garage.cmd 508 data back` | puts those that are only on the PC on the NAC again |
-| `.\garage.cmd 508 back` | the version before this one again, with all drives |
-| `.\garage.cmd 508 rescue` | what the recovery has counted. `rescue on`, `watch` or `off` sets it |
+| Windows | macOS | What it does |
+|---|---|---|
+| `.\garage.cmd 3008 new petrol` | `./garage.sh 3008 new petrol` | makes the folder and the settings for a car that Garage does not know, on the PC only |
+| `.\garage.cmd 508 status` | `./garage.sh 508 status` | what is there and how it is doing. Reads only |
+| `.\garage.cmd 508 try` | `./garage.sh 508 try` | shows Garage from the NAC's memory. Gone after a restart |
+| `.\garage.cmd 508 install` | `./garage.sh 508 install` | keeps it on the NAC. The next start is a trial start |
+| `.\garage.cmd 508 on` / `off` | `./garage.sh 508 on` / `off` | for good / without Garage from now on |
+| `.\garage.cmd 508 settings` | `./garage.sh 508 settings` | sends `508/garage.conf` |
+| `.\garage.cmd 508 design` | `./garage.sh 508 design` | the designs on this PC and on the NAC. `design add NAME` or `design remove NAME` changes them |
+| `.\garage.cmd 508 data` | `./garage.sh 508 data` | copies your drives and papers to `508/garage-data` |
+| `.\garage.cmd 508 data back` | `./garage.sh 508 data back` | puts those that are only on the PC on the NAC again |
+| `.\garage.cmd 508 back` | `./garage.sh 508 back` | the version before this one again, with all drives |
+| `.\garage.cmd 508 rescue` | `./garage.sh 508 rescue` | what the recovery has counted. `rescue on`, `watch` or `off` sets it |
 
 ## Taking it off again
 
-- **Garage:** `.\garage.cmd 508 uninstall`, with `all` behind it also the kept drives. Then restart the NAC.
+- **Garage:** `.\garage.cmd 508 uninstall` (Windows) or `./garage.sh 508 uninstall` (macOS), with `all` behind it also the kept drives. Then restart the NAC.
 - **Mod 28:** on the NAC `sh /var/temp/NAC_UNCHAINED/28_VP2_Camera/uninstall.sh`, then restart.
 - **Mod 29:** on the NAC `sh /var/temp/NAC_UNCHAINED/29_AA_Corner/uninstall.sh`, then restart.
 - **The other mods:** `uninstall-all.sh` of nac_unchained.

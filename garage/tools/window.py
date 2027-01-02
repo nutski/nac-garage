@@ -161,6 +161,7 @@ def chosen(car):
 # ---- without the window ----
 def plain(text):
     """the commands in garage.py's sentences -> the names of the buttons here"""
+    text = text.replace('./garage.sh', 'garage.cmd').replace('./mods.sh', 'mods.cmd')
     for find, put in ((r'Say it yourself then: .*$', 'Please choose it yourself.'), (r'mods\.cmd fetch', '\u201cDownload the mods\u201d'), (r'mods\.cmd [\w-]+ remove\b', '\u201cRemove the old mods\u201d'), (r'mods\.cmd [\w-]+ install\b( [+-]\d\d)?', '\u201cInstall the ticked mods\u201d'),
                       (r'Take another name for yours: \S*garage\.cmd (\S+) new \w+', r'Take another name for yours, like \1.'), (r'First make a new one: .*? backup\b', 'Please make a new one first.'), (r'It comes first: .*? backup\b', 'Please make it first.'), (r'choose one with: .*$', ''),
                       (r'[^\s:]*garage\.cmd [\w-]+ on\b', '\u201cKeep it\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ try-end\b', '\u201cEnd the trial\u201d'), (r'[^\s:]*garage\.cmd [\w-]+ status\b', '\u201cLook again\u201d'),
@@ -236,7 +237,7 @@ def keep_parts(car, wanted, more=()):
 
 
 def quiet(*line, seconds=15):
-    """a program of Windows -> (exit code, its output)"""
+    """a local program -> (exit code, its output)"""
     try:
         r = subprocess.run(line, capture_output=True, timeout=seconds, creationflags=NO_WINDOW)
         return r.returncode, r.stdout.decode('utf-8', 'replace')
@@ -244,11 +245,18 @@ def quiet(*line, seconds=15):
         return 1, ''
 
 
+def local_addresses():
+    # The Mac's hostname may resolve only to loopback, even on Wi-Fi.
+    if sys.platform == 'darwin':
+        return re.findall(r'^\s*inet ([\d.]+)', quiet('/sbin/ifconfig', '-a')[1], re.M)
+    return [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+
+
 def find_nac(seconds=1.5):
     """the NAC's address on the board's Wi-Fi: the board hands them out, so it is not always the same one. None: nobody answers like one"""
     if os.environ.get('GARAGE_TEST_SSH'):
         return '192.168.4.2'
-    own = {i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)}
+    own = set(local_addresses())
     if not any(a.startswith('192.168.4.') for a in own) and not os.environ.get('NAC_ADDRESS'):
         return None                                              # not on the board's Wi-Fi: nothing is asked in another network
 
@@ -269,6 +277,8 @@ def connect():
     nac = find_nac()
     if nac:
         return nac, ''
+    if sys.platform == 'darwin':
+        return None, f'Join {WIFI} in Wi-Fi settings, wait for the car screen to start, then press Connect again.'
     if WIFI not in quiet('netsh', 'wlan', 'show', 'interfaces')[1]:
         if quiet('netsh', 'wlan', 'show', 'profiles', f'name={WIFI}')[0]:
             return None, f'This laptop is not on the Wi-Fi {WIFI}. Choose it in the Wi-Fi list, then press Connect again.'
@@ -292,10 +302,10 @@ def private(a):
 
 def networks():
     """(all addresses of this laptop, the private ones of them: the way out first). Nothing is sent"""
-    own = [i[4][0] for i in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET)]
+    own = local_addresses()
     try:
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(('192.0.2.1', 9))                          # only asks Windows which way out it would take
+            s.connect(('192.0.2.1', 9))                          # only asks the OS which route it would take
             own = [s.getsockname()[0], *own]
     except OSError:
         pass
@@ -303,7 +313,20 @@ def networks():
 
 
 def sizes():
-    """{address of this laptop: how many leading bits its network has}, as Windows says. Nothing is sent"""
+    """{address of this laptop: how many leading bits its network has}. Nothing is sent"""
+    if sys.platform == 'darwin':
+        code, out = quiet('/sbin/ifconfig', '-a')
+        prefixes = {}
+        if code:
+            return prefixes
+        for address, mask in re.findall(r'^\s*inet ([\d.]+)\s+netmask\s+(\S+)', out, re.M):
+            try:
+                if mask.startswith('0x'):
+                    mask = str(ipaddress.IPv4Address(int(mask, 16)))
+                prefixes[address] = ipaddress.IPv4Network((address, mask), strict=False).prefixlen
+            except ValueError:
+                continue
+        return prefixes
     code, out = quiet('powershell', '-NoProfile', '-Command', 'Get-NetIPAddress -AddressFamily IPv4 | ForEach-Object { "$($_.IPAddress) $($_.PrefixLength)" }')
     return {} if code else {a: int(n) for a, n in re.findall(r'^([\d.]+) (\d+)\s*$', out, re.M)}
 
@@ -347,7 +370,7 @@ def ask_nac(car, address):
     # a device that is not yet known to be a NAC gets nothing of the owner's own: none of this PC's ssh settings, no agent, and no key but this car's
     key = G.WS/'508/.ssh_nac508' if car == '508' else G.WS/car/'.ssh_nac' if car else None
     line += ['-F', 'none', *(['-i', str(key), '-o', 'IdentitiesOnly=yes'] if key and key.exists() else ['-o', 'PubkeyAuthentication=no'])]
-    for o in ('ConnectTimeout=6', 'BatchMode=yes', 'PasswordAuthentication=no', 'KbdInteractiveAuthentication=no', 'StrictHostKeyChecking=no', 'UserKnownHostsFile=NUL', 'LogLevel=ERROR',
+    for o in ('ConnectTimeout=6', 'BatchMode=yes', 'PasswordAuthentication=no', 'KbdInteractiveAuthentication=no', 'StrictHostKeyChecking=no', 'UserKnownHostsFile='+os.devnull, 'LogLevel=ERROR',
               'IdentityAgent=none', 'ForwardAgent=no', 'ClearAllForwardings=yes'):
         line += ['-o', o]
     command = f'echo {G.HERE_I_AM}; grep -h ^BUILD_ID= /etc/os-release 2>/dev/null'
@@ -485,6 +508,8 @@ class Window:
         return round(n*self.u)
 
     def font(self, size, bold=False):
+        if sys.platform == 'darwin':
+            return ('Helvetica Neue', -self.px(size), 'bold' if bold else 'normal')
         return ('Segoe UI Semibold' if bold else 'Segoe UI', -self.px(size))
 
     # ---- pieces
@@ -721,7 +746,7 @@ class Window:
             self.pick(f, words, self.link, value, do=self.link_changed, size=15, side='left', padx=(0, self.px(6)))
         wifi = self.link.get() == 'wifi'
         steps = ('In the car: join your Wi-Fi in the screen\'s own settings. The phone is unplugged.', 'Put this laptop into the same Wi-Fi. A VPN on this laptop: switch it off.', f'Press Connect. It looks for the car\'s screen in this network only{searched()}.') if wifi else (
-            'The board is in the USB port of the car\'s screen, and the phone is unplugged.', 'Wait a minute, until the screen has started completely.', f'This laptop goes to the Wi-Fi {WIFI}. It has no internet meanwhile.')
+            'The board is in the USB port of the car\'s screen, and the phone is unplugged.', 'Wait a minute, until the screen has started completely.', f'Join {WIFI} in Wi-Fi settings. Internet access will pause.' if sys.platform == 'darwin' else f'This laptop goes to the Wi-Fi {WIFI}. It has no internet meanwhile.')
         for n, words in enumerate(steps, 1):
             f = self.row(pady=(0, self.px(4)))
             tk.Label(f, text=str(n), font=self.font(20, True), fg=BLUE, bg=BG, width=2).pack(side='left', anchor='n')
@@ -730,7 +755,8 @@ class Window:
             self.text(self.body, 'Only your own Wi-Fi with a password, never a public one: a rooted screen lets everything in that network in. Afterwards delete that network in the car. While the car is in your Wi-Fi, wireless Android Auto (mod 02) does not work.', 14, WARN, pady=(self.px(8), 0))
         f = self.row(pady=(self.px(14), 0))
         self.button(f, 'Connect', self.connect, side='left')
-        self.button(f, 'Open the Wi-Fi list', lambda: quiet('cmd', '/c', 'start', 'ms-availablenetworks:'), big=False, side='left')
+        wifi_cmd = ('/usr/bin/open', 'x-apple.systempreferences:com.apple.wifi-settings-extension') if sys.platform == 'darwin' else ('cmd', '/c', 'start', 'ms-availablenetworks:')
+        self.button(f, 'Open the Wi-Fi list', lambda: quiet(*wifi_cmd), big=False, side='left')
         for a in self.choices:                                   # two NACs answered
             self.button(f, a, lambda x=a: self.found(x, '', None), big=False, side='left')
         if wifi:
@@ -772,7 +798,7 @@ class Window:
                 else:
                     nac, wrong = connect()
             except (Exception, SystemExit) as e:                 # whatever it was: the window must go on
-                nac, wrong = None, f'Windows did not say which networks there are ({e}). Please try again.'
+                nac, wrong = None, f'Could not check the network ({e}). Please try again.'
             self.events.put(('found', nac, wrong, page, choices))
         self.choices = []
         self.waiting('Looking for the car', 'This takes up to a minute.')
@@ -827,7 +853,8 @@ class Window:
                 return self.go('backup', reason(text), False)
             self.go('backup', 'The backup is there.') if self.state else self.status()
         if self.needs_nac():
-            self.command([], 'Copying from the car to this PC', then, line=f'cmd /d /s /c ""{G.PROBE}" {self.car} backup"', more='One to three minutes. Leave the car\'s screen on.')
+            line = ['/bin/bash', str(G.PROBE), self.car, 'backup'] if sys.platform == 'darwin' else f'cmd /d /s /c ""{G.PROBE}" {self.car} backup"'
+            self.command([], 'Copying from the car to this PC', then, line=line, more='One to three minutes. Leave the car\'s screen on.')
 
     def page_install(self):
         s = self.state or {}

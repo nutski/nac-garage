@@ -26,7 +26,7 @@ Confirmed with versions up to 2.9. Any other car with this screen is not confirm
 
 - A car with **NAC Wave 4 and firmware 44.07.33.32 or 44.06.44.22** (see the screen's system information page). On any other firmware the installer stops and changes nothing.
 - Root access to the screen, with [open-my-nac](https://github.com/ludwig-v/open-my-nac). The first time it needs an ESP32-S3 board and a USB **data** cable.
-- A Windows PC with [Python 3](https://www.python.org/downloads/).
+- Windows or macOS with [Python 3.10 or later](https://www.python.org/downloads/).
 
 > [!WARNING]
 > You need root access to your head unit. You do this at your own risk, there is no warranty. This project has nothing to do with Peugeot or Stellantis.
@@ -36,7 +36,7 @@ Confirmed with versions up to 2.9. Any other car with this screen is not confirm
 Park outdoors, select P, parking brake on, switch to READY. Unplug the phone. Do one step a day and drive a little in between. **To restart the screen,** hold the volume knob for 15 to 20 seconds, until it goes dark, then touch nothing for two minutes.
 
 1. **Root access.** Follow [open-my-nac](https://github.com/ludwig-v/open-my-nac). From then on your screen is an open Linux computer: keep it off public Wi-Fi.
-2. **Download this repository** (**Code › Download ZIP**), unpack it, and double-click **`Garage Installer.cmd`** in the folder `garage`. Choose your car.
+2. **Download this repository** (**Code › Download ZIP**), unpack it, and double-click **`Garage Installer.cmd`** (Windows) or **`Garage Installer.command`** (macOS) in the folder `garage`. Choose your car.
 3. **Connect the laptop to the car,** in one of two ways:
    - **With the board:** the board in the car's USB port, the laptop on the Wi-Fi it opens.
    - **Same Wi-Fi:** the car and the laptop both in your own Wi-Fi with a password. Never a public one, because a rooted screen lets everything in that network in. Afterwards delete that network in the car. While the car is in your Wi-Fi, wireless Android Auto (mod 02) does not work. The first time ever the board is still needed.
@@ -95,16 +95,16 @@ Mod 08 of nac_unchained 2.2 has its buttons at the left and more contrast than b
 
 | If … | then … |
 |---|---|
-| the screen stays black | hold the volume knob until it restarts. After two bad starts in a row Garage is switched off, after three all mods too (this needs the recovery: `.\garage.cmd 508 rescue on`) |
+| the screen stays black | hold the volume knob until it restarts. After two bad starts in a row Garage is switched off, after three all mods too (this needs the recovery: `.\garage.cmd 508 rescue on` (Windows) or `./garage.sh 508 rescue on` (macOS)) |
 | a program of the car crashes while Garage is on | Garage's pages disappear at once; the second time in a row Garage stays off |
 | a mod you changed does harm | the start after the next one is without the change, by itself |
 | a camera mod crashes | it switches itself off, and the camera is Peugeot's own again |
 
 More in [docs/commands.md](docs/commands.md#if-something-goes-wrong). What no software on the screen can help with is a screen that does not start at all: for that you need the factory firmware on a USB stick. Think about how you would get one before you begin.
 
-**Taking it off:** in the window, *More*; or `.\garage.cmd 508 uninstall` in the folder `garage`, then restart. The mods: see [docs/commands.md](docs/commands.md#taking-it-off-again).
+**Taking it off:** in the window, *More*; or `.\garage.cmd 508 uninstall` (Windows) or `./garage.sh 508 uninstall` (macOS) in the folder `garage`, then restart. The mods: see [docs/commands.md](docs/commands.md#taking-it-off-again).
 
-**Found a problem?** Open an [issue](../../issues) with your car, the firmware, the output of `.\garage.cmd 508 status` and a photo of the screen. No backups, no VIN, no logs you haven't read yourself.
+**Found a problem?** Open an [issue](../../issues) with your car, the firmware, the output of `.\garage.cmd 508 status` (Windows) or `./garage.sh 508 status` (macOS) and a photo of the screen. No backups, no VIN, no logs you haven't read yourself.
 
 ## More
 

@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import ssl
 import subprocess
 import sys
 import tarfile
@@ -44,7 +45,8 @@ HERE = Path(__file__).resolve().parent
 _spec = importlib.util.spec_from_file_location('garage', HERE.parents[1]/'garage/tools/garage.py')
 G = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(G)                                     # the connection, "is it the right NAC", the lock: as for Garage
-G.LOOK = '.\\mods.cmd {car} status'                               # what to look with after a lost connection
+CLI = './mods.sh' if sys.platform == 'darwin' else 'mods.cmd'
+G.LOOK = (CLI if sys.platform == 'darwin' else r'.\mods.cmd')+' {car} status'
 RELEASES = Path(os.environ.get('MODS_TEST_RELEASES', HERE/'releases'))
 OPENED = RELEASES.parent/'opened'                               # since 2.0 a mod's files are packed; open.py unpacks them here, to be compared and tested. Never sent to a car
 OWN = Path(os.environ.get('MODS_TEST_OWN', HERE/'own'))          # our own mods, built like those of nac_unchained but no part of it
@@ -371,11 +373,15 @@ def status(car, *which):
     for n, m in sorted(mods.items()):
         print(f"  {m['place']:22} {'OFF' if m['off'] else 'on ':4} {'STEPPED ASIDE BY ITSELF  ' if m['tripped'] else ''}{origin(n, m)}   settings: {said_of(m)}")
         if m['tripped']:
-            print(f"      why: {m['tripped']}{f'. A new try: mods.cmd {car} on {n}' if own(n) and not m['off'] else ''}")
+            print(f"      why: {m['tripped']}{f'. A new try: {CLI} {car} on {n}' if own(n) and not m['off'] else ''}")
     same = common(mods)
     print('\nAll of them belong to release '+same[0]+'.' if same else '\nATTENTION: they are not all of one release. Never mix releases: remove, restart, install.')
     code, out = G.ssh(car, G.right_nac(car)+f'for d in {F}/[0-9][0-9]-*; do sh $d/feature-apply.sh --status 2>&1 </dev/null | grep "!!"; done; exit 0')
     print('What complains:\n  '+out.decode('utf-8', 'replace').strip().replace('\n', '\n  ') if out.strip() else 'Nothing complains.')
+
+
+def package_file(f):
+    return f.is_file() and f.name != '.DS_Store' and not f.name.startswith('._')
 
 
 def package(release, car, ids, restore, over=()):
@@ -389,7 +395,7 @@ def package(release, car, ids, restore, over=()):
             stop(f'Release {release} has no mod {n}. Nothing was changed.')
         use += [f for f in d.rglob('*') if 'images' not in f.relative_to(d).parts[:1]]
     for f in use:
-        if f.is_file():
+        if package_file(f):
             files[f.relative_to(root if root in f.parents else next(o for o in OWNS if o in f.parents)).as_posix()] = plain(f.read_bytes()) if f.suffix == '.sh' else f.read_bytes()
     now = releases()[0][0]
     for n in ids:                                                # the newest check of each: it only reads, and the first releases had none for some mods
@@ -397,7 +403,7 @@ def package(release, car, ids, restore, over=()):
         newest = plain((d/'check-clean.sh').read_bytes())
         if b'payload/feature-apply.sh' in newest and release != now:   # it asks the script beside it, which knows the places of its own release (mod 10: five before 2.1, then six): both as they are, in a folder of their own
             for f in [*d.rglob('*'), *(RELEASES/now/'_framework').glob('*open*')]:
-                if f.is_file() and 'images' not in f.relative_to(d.parent).parts:
+                if package_file(f) and 'images' not in f.relative_to(d.parent).parts:
                     files['_newest/'+f.relative_to(d.parent).as_posix()] = plain(f.read_bytes()) if f.suffix == '.sh' else f.read_bytes()
         else:
             files[f'{folder_of(release, n).name}/check-clean.sh'] = newest
@@ -436,7 +442,7 @@ def run(car, what, ids, seconds):
     short = [x for x in text.splitlines() if re.search(r'!!|ERROR|^=====|^[A-Z][A-Z ]+:|^\d\d: |LEFT|The NAC|There are|The author', x)]
     print('\nThe NAC says:\n  '+'\n  '.join(short)+f'\nAll of it: {log}')
     if code == 73:
-        stop(f'STILL WORKING. The NAC goes on by itself. Wait two minutes, then: mods.cmd {car} status')
+        stop(f'STILL WORKING. The NAC goes on by itself. Wait two minutes, then: {CLI} {car} status')
     return code
 
 
@@ -519,7 +525,7 @@ def camera():
     script = HERE.parents[1]/'vp2-camera/get_better_camera.py'
     if d and not camera_complete(d) and script.exists():
         if subprocess.run([sys.executable, '-I', '-X', 'utf8', str(script)]).returncode:
-            stop('Mod 28 could not be completed. With the internet on: mods.cmd fetch. Nothing was changed on the car.')
+            stop(f'Mod 28 could not be completed. With the internet on: {CLI} fetch. Nothing was changed on the car.')
 
 
 def files_mark(folder):
@@ -604,7 +610,7 @@ def remove(car, *_):
     if run(car, 'remove', ids, 420):
         stop('NOT ALL REMOVED. What is still there goes on working. The same command again finishes the job.')
     write(car, {**kept, 'begun': True, 'removed': True})
-    print(f'\nRemoved. Now restart the NAC (hold the volume knob for 15 to 20 seconds, until the screen goes dark), then: mods.cmd {car} check')
+    print(f'\nRemoved. Now restart the NAC (hold the volume knob for 15 to 20 seconds, until the screen goes dark), then: {CLI} {car} check')
 
 
 def check(car, *_):
@@ -613,19 +619,19 @@ def check(car, *_):
     if code == 3:
         stop('Restart the NAC, then try again.')
     if code == 72:
-        stop(f'NOTHING TO CHECK. The files for it are not on this NAC. Please look first: mods.cmd {car} status')
+        stop(f'NOTHING TO CHECK. The files for it are not on this NAC. Please look first: {CLI} {car} status')
     if code:
         stop('NOT CLEAN. Please do not install anything yet: show the file above to Claude first.')
-    print(f'\nEverything is as Peugeot made it. Next: mods.cmd {car} install')
+    print(f'\nEverything is as Peugeot made it. Next: {CLI} {car} install')
 
 
 def install(car, *more):
     G.fresh_backup(car)
     if not releases():
-        stop('The mods are not on this PC yet. With the internet on, first: mods.cmd fetch')
+        stop(f'The mods are not on this PC yet. With the internet on, first: {CLI} fetch')
     if not memory(car).exists():                                 # the first time: nothing to take over, and nothing may be there
         if look(car)[0]:
-            stop(f'This PC does not know which mods were there, and there are mods on this NAC. First: mods.cmd {car} remove, then restart the NAC. Nothing was changed.')
+            stop(f'This PC does not know which mods were there, and there are mods on this NAC. First: {CLI} {car} remove, then restart the NAC. Nothing was changed.')
         memory(car).parent.mkdir(parents=True, exist_ok=True)
         write(car, {'when': f'{datetime.datetime.now():%Y-%m-%d_%H%M%S}', 'begun': False, 'done': False, 'mods': {}})
     settle(car)
@@ -639,7 +645,7 @@ def install(car, *more):
     if len(set(add) & set(CAMS)) > 1:
         stop('Only one mod can draw the camera: 08 or 28. Say which one. Nothing was changed.')
     if len(want) > 1 or len(add)+len(out)+len(want) != len(more) or set(add) & set(out) or any(w not in names for w in want):
-        stop(f'Like this: mods.cmd {car} install    or    mods.cmd {car} install {names[-1]}    or    mods.cmd {car} install +10\nReleases on this PC: {", ".join(names)}')
+        stop(f'Like this: {CLI} {car} install    or    {CLI} {car} install {names[-1]}    or    {CLI} {car} install +10\nReleases on this PC: {", ".join(names)}')
     out += [x for n in add if n in CAMS for x in CAMS if x != n and x not in out]
     release = want[0] if want else names[0]
     if '28' in add or '28' in kept['mods']:
@@ -662,7 +668,7 @@ def install(car, *more):
         stop('Only one mod can draw the camera. Two were there or were tried: say which one you want, +08 or +28. Nothing was changed.')
     other = next((x for x in CAMS if x in now and cams and x != cams[0]), None)     # also one that is only partly there, after an installation that broke off, or switched off
     if other:
-        stop(f'Mod {other} is on this NAC, and only one mod can draw the camera: never {cams[0]} and {other} together. First remove the old mods and restart: mods.cmd {car} remove. Nothing was changed.')
+        stop(f'Mod {other} is on this NAC, and only one mod can draw the camera: never {cams[0]} and {other} together. First remove the old mods and restart: {CLI} {car} remove. Nothing was changed.')
     info = car_info(car) if set(ids) & set(CAMS) or '10' in ids else {}
     two = info.get('cameras')
     if '28' in ids and two == 1:
@@ -670,11 +676,11 @@ def install(car, *more):
     if '28' in ids and info.get('firmware') not in (None, '', CAMERA_FW):
         stop(f"Mod 28 is made for firmware {CAMERA_FW} only; this car has {info['firmware']}. Take 08. Nothing was changed.")
     if '08' in ids and two == 2 and 'TWO_CAMERAS' not in values(standard(release, '08', car)):
-        stop(f'Mod 08 of release {release} draws one camera only. nac_unchained 2.2 draws two: first, with the internet on, mods.cmd fetch. Nothing was changed.')
+        stop(f'Mod 08 of release {release} draws one camera only. nac_unchained 2.2 draws two: first, with the internet on, {CLI} fetch. Nothing was changed.')
     if '08' in ids and two == 2 and info.get('screen') in (800, 1280):
         stop('On a car with two cameras mod 08 needs a screen 1920 wide: its installer would install nothing on this one. Nothing was changed.')
     if set(out) & set(now):                                      # leaving out is not taking away
-        stop(f'Mod {" ".join(sorted(set(out) & set(now)))} is on this NAC, and "-" does not take a mod away. Either all of them first: mods.cmd {car} remove. Or only switch it off: mods.cmd {car} off {min(set(out) & set(now))}. Nothing was changed.')
+        stop(f'Mod {" ".join(sorted(set(out) & set(now)))} is on this NAC, and "-" does not take a mod away. Either all of them first: {CLI} {car} remove. Or only switch it off: {CLI} {car} off {min(set(out) & set(now))}. Nothing was changed.')
     key = '0' if '28' in ids else '1' if '08' in ids and two == 2 else None       # 28 listens to the key pressed twice, mod 10 to the key held
     restore, lines = {}, []
     if key and '10' in ids and '10' in now and '10' not in add and (key == '0' or '08' not in now) and values(now['10']['config']).get('CAR_KEY', key) != key:
@@ -731,16 +737,16 @@ def install(car, *more):
         write(car, kept)
         stop('NOTHING WAS INSTALLED.')
     if code:
-        stop(f'NOT COMPLETE. The same command again tries once more. Or everything away again: mods.cmd {car} remove')
+        stop(f'NOT COMPLETE. The same command again tries once more. Or everything away again: {CLI} {car} remove')
     write(car, {**kept, 'asked': [release, *ids], 'done': True})
-    print(f'\nInstalled. Now restart the NAC, and look: mods.cmd {car} status')
+    print(f'\nInstalled. Now restart the NAC, and look: {CLI} {car} status')
 
 
 def switch(car, to, *which):
     """one mod off or on, as Garage's helper does it: the mark in its folder, then its own script and the shared list of libraries"""
     mods, _ = look(car)
     if len(which) != 1 or which[0] not in mods:
-        stop(f'Like this: mods.cmd {car} {to} 28. On this NAC there are: {", ".join(sorted(mods)) or "no mods"}. Nothing was changed.')
+        stop(f'Like this: {CLI} {car} {to} 28. On this NAC there are: {", ".join(sorted(mods)) or "no mods"}. Nothing was changed.')
     n = which[0]
     m, again = mods[n], to == 'on' and not mods[n]['off'] and mods[n]['tripped']
     if (to == 'off') == m['off'] and not again:
@@ -749,7 +755,7 @@ def switch(car, to, *which):
     if to == 'on' and n in CAMS:
         other = next((x for x in CAMS if x != n and x in mods and not mods[x]['off']), None)
         if other:
-            stop(f"{mods[other]['place']} is on, and only one mod can draw the camera. First: mods.cmd {car} off {other}. Nothing was changed.")
+            stop(f"{mods[other]['place']} is on, and only one mod can draw the camera. First: {CLI} {car} off {other}. Nothing was changed.")
     if to == 'on' and n in ('10', '28') and '10' in mods and '28' in mods and not mods['28' if n == '10' else '10']['off'] \
             and values(mods['10']['config']).get('CAR_KEY') == '1' and 'double_click_camera=1' in mods['28']['config']:
         stop('The Car key held (mod 10) and pressed twice (mod 28) are not to be on together. In Garage, Mods > Adjust: switch one of the two off. Nothing was changed.')
@@ -766,16 +772,16 @@ def switch(car, to, *which):
     G.told(car, code, out)
     G.note(car, f'mods {to} {n}: exit code {code}')
     if code == 73:
-        stop(f'STILL WORKING. The NAC goes on by itself. Wait a minute, then: mods.cmd {car} status')
+        stop(f'STILL WORKING. The NAC goes on by itself. Wait a minute, then: {CLI} {car} status')
     if code:
-        stop(f'Its script complains: see the lines with !! above. Please look: mods.cmd {car} status')
-    print(f"\n{m['place']} is {to}. Now restart the NAC, and look: mods.cmd {car} status")
+        stop(f'Its script complains: see the lines with !! above. Please look: {CLI} {car} status')
+    print(f"\n{m['place']} is {to}. Now restart the NAC, and look: {CLI} {car} status")
 
 
 def map_(car, *number):
     """one number in one line of mod 06; its own script then gives it to the NAC"""
     if number and not (re.fullmatch(r'\d{1,3}', number[0]) and int(number[0]) <= 100):
-        stop(f'A number from 0 to 100, like this: mods.cmd {car} map 60')
+        stop(f'A number from 0 to 100, like this: {CLI} {car} map 60')
     mods, _ = look(car)
     if '06' not in mods or mods['06']['off']:
         stop('Mod 06, which draws the phone\'s map on the instrument cluster, is not on this NAC or is switched off. Nothing was changed.')
@@ -807,9 +813,9 @@ def map_(car, *number):
     G.told(car, code, out)
     G.note(car, f'mods map {now} -> {new}: exit code {code}')
     if code:
-        stop(f'NOT SET. Please look: mods.cmd {car} map')
+        stop(f'NOT SET. Please look: {CLI} {car} map')
     keep_number(car, new)
-    print(f'\nSet to {new}. Now unplug the phone and plug it in again. Not good? Another number, or back: mods.cmd {car} map {now}')
+    print(f'\nSet to {new}. Now unplug the phone and plug it in again. Not good? Another number, or back: {CLI} {car} map {now}')
 
 
 def keep():
@@ -837,12 +843,17 @@ def keep():
 
 def main():
     args = [a.lower() for a in sys.argv[1:] if a != '--yes']
+    # python.org builds on macOS may lack a CA bundle. Mod 28 inherits this setting too.
+    if sys.platform == 'darwin' and 'SSL_CERT_FILE' not in os.environ and 'SSL_CERT_DIR' not in os.environ:
+        paths = ssl.get_default_verify_paths()
+        if not paths.cafile and not paths.capath and Path('/etc/ssl/cert.pem').is_file():
+            os.environ['SSL_CERT_FILE'] = '/etc/ssl/cert.pem'
     commands = {'list': list_, 'status': status, 'remove': remove, 'check': check, 'install': install, 'map': map_, 'off': lambda car, *n: switch(car, 'off', *n), 'on': lambda car, *n: switch(car, 'on', *n)}
     if args in (['keep'], ['fetch']):
         keep() if args == ['keep'] else fetch()
         return 0
     if len(args) < 2 or not re.fullmatch(G.NAME, args[0]) or args[1] not in commands or len(args) > {'install': 15, 'map': 3, 'off': 3, 'on': 3, 'status': 3}.get(args[1], 2):
-        print(__doc__)
+        print(__doc__.replace('mods.cmd', CLI).replace('\\', '/') if sys.platform == 'darwin' else __doc__)
         return 2
     commands[args[1]](args[0], *args[2:])
     return 0

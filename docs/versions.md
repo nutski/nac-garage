@@ -23,7 +23,14 @@
 
 `1.8`, `2.0` and `2.2` to `2.9` are kept in [garage/versions](../garage/versions), so `back` and, for example, `install 2.9` work. 1.9 is in this repository's [history](../../../commits/main).
 
-In the folder `garage`: `.\garage.cmd e2008 install 2.9` puts 2.9 on an e-2008, `.\garage.cmd 508 install 2.9` on a 508. For the old nac_unchained `243e08b` take its [ZIP](https://github.com/Omelnyk55/nac_unchained/archive/243e08b.zip).
+To install Garage 2.9, run the command for your car from the `garage` folder.
+
+| Car | Windows (PowerShell) | macOS (Terminal) |
+|---|---|---|
+| e-2008 | `.\garage.cmd e2008 install 2.9` | `./garage.sh e2008 install 2.9` |
+| 508 | `.\garage.cmd 508 install 2.9` | `./garage.sh 508 install 2.9` |
+
+For the old nac_unchained `243e08b` take its [ZIP](https://github.com/Omelnyk55/nac_unchained/archive/243e08b.zip).
 
 ## Since 2.4, in words
 
