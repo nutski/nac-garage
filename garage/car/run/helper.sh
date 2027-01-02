@@ -188,6 +188,8 @@ config() {                                      # KEY VALUE: one line of garage.
     new=$(printf '%s\n' "$old" | with_line "$1" "$v") || new=
     [ "$1" != car ] || new=$(printf '%s\n' "$new" | with_line powertrain $kind | with_line like "") || new=      # they must fit the car
     case $1 in car|carline) new=$(printf '%s\n' "$new" | with_line detect off) || new= ;; esac              # the owner's choice stays over what the car says
+    [ "$1" != massage_seats ] || new=$(printf '%s\n' "$new" | with_line seats_by owner) || new=             # the seats only: the rest is still detected
+    [ "$1=$v" != detect=on ] || new=$(printf '%s\n' "$new" | with_line seats_by "") || new=                  # asked to follow the car again
     [ -n "$new" ] && put "$G/garage.conf" "$new" || refuse "It could not be saved (no room?)."
     say "garage.conf: $1=$v"
     [ "$1=$v" != detect=on ] || rm -f "$T/detected"        # read the car again now
@@ -200,8 +202,8 @@ config() {                                      # KEY VALUE: one line of garage.
 }
 
 read_car() {                                    # how the car itself is coded, out of the NAC's store, into T/coding. It only reads; why: what went wrong
-    # the numbers under which this firmware keeps them, out of its own table (resource-table-cfg.itz): brand, carline, drive, massage, rear motor, which seats
-    grep -q '^BUILD_ID=.*NAC_SOC_SYS_44\.06\.44\.22_' "$R/etc/os-release" 2>/dev/null || { why="Reading the coding is only made for firmware 44.06.44.22."; return 1; }
+    # the numbers both firmwares keep them under (the same in each one's list of storage numbers): brand, carline, drive, massage, rear motor, which seats
+    grep -qE '^BUILD_ID=.*NAC_SOC_SYS_44\.(06\.44\.22|07\.33\.32)_' "$R/etc/os-release" 2>/dev/null || { why="Reading the coding is only made for firmware 44.06.44.22 and 44.07.33.32."; return 1; }
     out=$("$G/bin/garage-coding" 88a0 88b2 889a ca81 e581 d9a0 2>/dev/null) || { why="The car's settings store did not answer."; return 1; }
     new=$(printf '%s\n' "$out" | {
         while read -r id v; do
@@ -249,7 +251,7 @@ detect() {                                      # garage.conf is set from what t
     keep_line car "$model"; keep_line powertrain "$drive"; keep_line like ""; keep_line carline "$folder"
     case $(coded massage) in (1) keep_line massage_coded on ;; (0) keep_line massage_coded off ;; esac
     case $(coded rear) in (1) keep_line rear_coded on ;; (0) keep_line rear_coded off ;; esac
-    if [ "$(coded massage)" = 1 ]; then
+    if [ "$(coded massage)" = 1 ] && ! printf '%s\n' "$old" | grep -qx 'seats_by=owner'; then       # seats the owner chose stay
         case $(coded seats) in (0) keep_line massage_seats driver ;; (1) keep_line massage_seats passenger ;; (2) keep_line massage_seats both ;; esac
     fi
     [ "$new" != "$old" ] || return 0                       # nothing is written when nothing changed
